@@ -1,0 +1,17 @@
+# HELP vllm_router_request_total Router requests handled.
+# TYPE vllm_router_request_total counter
+vllm_router_request_total{target="vllm-pod-0",model="qwen2.5-7b"} 1240
+vllm_router_request_total{target="vllm-pod-1",model="qwen2.5-7b"} 870
+# HELP vllm_router_request_duration_seconds Router request latency.
+# TYPE vllm_router_request_duration_seconds histogram
+vllm_router_request_duration_seconds_bucket{le="0.5"} 1500
+vllm_router_request_duration_seconds_bucket{le="1.0"} 1900
+vllm_router_request_duration_seconds_bucket{le="+Inf"} 2110
+# HELP vllm_router_queue_size_seconds Router queue wait time.
+# TYPE vllm_router_queue_size_seconds histogram
+vllm_router_queue_size_seconds_bucket{le="0.01"} 2000
+vllm_router_queue_size_seconds_bucket{le="0.1"} 2100
+vllm_router_queue_size_seconds_bucket{le="+Inf"} 2110
+# HELP some_unrelated_metric should be filtered out.
+# TYPE some_unrelated_metric gauge
+some_unrelated_metric 42

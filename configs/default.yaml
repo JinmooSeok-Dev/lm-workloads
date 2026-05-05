@@ -8,7 +8,8 @@ discovered:
   jsonl_path: data/discovered/cases.jsonl
 
 categorizer:
-  window: "10min"
+  window: "1min"
+  group_by: [model, source_endpoint]
   match_threshold: 0.7
 
 discovery:

@@ -10,6 +10,7 @@ from __future__ import annotations
 from .base import IngestionAdapter
 from .llmd_epp_prometheus import LlmdEppPrometheusAdapter
 from .llmd_gateway import LlmdGatewayLogAdapter
+from .prodstack_router import ProdStackRouterLogAdapter, ProdStackRouterPromAdapter
 from .vllm_prometheus import VllmPrometheusAdapter
 from .vllm_request_log import VllmRequestLogAdapter
 
@@ -18,6 +19,8 @@ _BUILTIN: dict[str, type[IngestionAdapter]] = {
     VllmPrometheusAdapter.name: VllmPrometheusAdapter,
     LlmdGatewayLogAdapter.name: LlmdGatewayLogAdapter,
     LlmdEppPrometheusAdapter.name: LlmdEppPrometheusAdapter,
+    ProdStackRouterLogAdapter.name: ProdStackRouterLogAdapter,
+    ProdStackRouterPromAdapter.name: ProdStackRouterPromAdapter,
 }
 
 

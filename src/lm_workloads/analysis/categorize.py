@@ -15,9 +15,16 @@ import numpy as np
 import pandas as pd
 
 from ..spec.catalog import CatalogRegistry, default_registry
+from .burst import BurstParams, detect_bursts_from_df
 from .cluster import WorkloadCluster
 from .features import per_window_features
 from .hybrid import HybridClassifier, HybridReport
+from .snowball import (
+    SnowballParams,
+    aggregate_snowball,
+    detect_snowball,
+    inter_turn_delay_ms,
+)
 
 
 class Categorizer(ABC):
@@ -34,27 +41,68 @@ class HybridCategorizer(Categorizer):
         self,
         registry: CatalogRegistry | None = None,
         *,
-        window: str = "10min",
+        window: str = "1min",
+        group_by: tuple[str, ...] = ("model", "source_endpoint"),
+        min_window_samples: int = 3,
         match_threshold: float = 0.7,
+        burst_params: BurstParams | None = None,
+        snowball_params: SnowballParams | None = None,
     ) -> None:
         self.registry = registry or default_registry()
         self.window = window
+        self.group_by = group_by
+        self.min_window_samples = min_window_samples
         self.classifier = HybridClassifier(
             self.registry,
             match_threshold=match_threshold,
         )
+        self.burst_params = burst_params or BurstParams()
+        self.snowball_params = snowball_params or SnowballParams()
 
     def categorize(self, df_requests: pd.DataFrame) -> list[WorkloadCluster]:
         if df_requests.empty:
             return []
 
-        # 윈도우 feature 집계
-        wf = per_window_features(df_requests, window=self.window)
+        # 윈도우 feature 집계 (model+endpoint 단위 group_by)
+        wf = per_window_features(
+            df_requests,
+            window=self.window,
+            group_by=self.group_by,
+            min_samples=self.min_window_samples,
+        )
         if wf.empty:
             return []
 
         # supervised + unsupervised 분류
         report: HybridReport = self.classifier.run(wf)
+
+        # 전체 데이터셋 burst windows (discovered 클러스터 + matched 윈도우 외부 fallback용)
+        global_bursts = tuple(detect_bursts_from_df(df_requests, params=self.burst_params))
+
+        # 전체 데이터셋 raw 토큰 샘플 (분포 family fit용; matched/discovered 양쪽에 전달)
+        in_samples = tuple(
+            df_requests["input_tokens"].dropna().astype(float).tolist()
+        ) if "input_tokens" in df_requests else ()
+        out_samples = tuple(
+            df_requests["output_tokens"].dropna().astype(float).tolist()
+        ) if "output_tokens" in df_requests else ()
+
+        # 전체 데이터셋 snowball + inter-turn delay
+        snowball_hits = detect_snowball(df_requests, params=self.snowball_params)
+        n_conv = (
+            int(df_requests["conversation_id"].dropna().nunique())
+            if "conversation_id" in df_requests else 0
+        )
+        snowball_spec = aggregate_snowball(
+            snowball_hits, total_conversations=n_conv, params=self.snowball_params
+        )
+        delay_samples = tuple(inter_turn_delay_ms(df_requests))
+
+        # SLO latency 샘플
+        ttft_samples = _samples_or_empty(df_requests, "ttft_ms")
+        e2e_samples = _samples_or_empty(df_requests, "e2e_ms")
+        itl_samples = _samples_or_empty(df_requests, "itl_ms")
+        tpot_samples = _compute_tpot(df_requests)
 
         # WorkloadCluster로 변환
         clusters: list[WorkloadCluster] = []
@@ -68,7 +116,21 @@ class HybridCategorizer(Categorizer):
                 row = wf_indexed.loc[match.window_id]
             except KeyError:
                 continue
-            clusters.append(_row_to_cluster(row, match.window_id, match.case_id, match.case_source, match.match_score, match.rationale))
+            clusters.append(
+                _row_to_cluster(
+                    row, match.window_id, match.case_id, match.case_source,
+                    match.match_score, match.rationale,
+                    burst_windows=global_bursts,
+                    input_token_samples=in_samples,
+                    output_token_samples=out_samples,
+                    snowball=snowball_spec,
+                    inter_turn_delay_samples=delay_samples,
+                    ttft_ms_samples=ttft_samples,
+                    e2e_ms_samples=e2e_samples,
+                    itl_ms_samples=itl_samples,
+                    tpot_ms_samples=tpot_samples,
+                )
+            )
 
         # 2) 비지도로 발견된 케이스 — discovered case 1개당 1 cluster
         if report.discovery is not None:
@@ -92,12 +154,38 @@ class HybridCategorizer(Categorizer):
                     output_tokens_p90=float(case.output_tokens.p90_hint or 0),
                     multi_turn_share=1.0 if case.multi_turn else 0.0,
                     turn_count_p90=float(case.typical_turns[1]) if case.typical_turns else 1.0,
+                    burst_windows=global_bursts,
+                    input_token_samples=in_samples,
+                    output_token_samples=out_samples,
+                    snowball=snowball_spec,
+                    inter_turn_delay_samples=delay_samples,
+                    ttft_ms_samples=ttft_samples,
+                    e2e_ms_samples=e2e_samples,
+                    itl_ms_samples=itl_samples,
+                    tpot_ms_samples=tpot_samples,
                 ))
 
         return clusters
 
 
-def _row_to_cluster(row: pd.Series, window_id: str, case_id: str | None, case_source: str | None, score: float, rationale: list[str]) -> WorkloadCluster:
+def _row_to_cluster(
+    row: pd.Series,
+    window_id: str,
+    case_id: str | None,
+    case_source: str | None,
+    score: float,
+    rationale: list[str],
+    *,
+    burst_windows: tuple = (),
+    input_token_samples: tuple[float, ...] = (),
+    output_token_samples: tuple[float, ...] = (),
+    snowball=None,
+    inter_turn_delay_samples: tuple[float, ...] = (),
+    ttft_ms_samples: tuple[float, ...] = (),
+    e2e_ms_samples: tuple[float, ...] = (),
+    itl_ms_samples: tuple[float, ...] = (),
+    tpot_ms_samples: tuple[float, ...] = (),
+) -> WorkloadCluster:
     return WorkloadCluster(
         cluster_id=f"{window_id}::{case_id or 'unmatched'}",
         window_id=window_id,
@@ -117,4 +205,37 @@ def _row_to_cluster(row: pd.Series, window_id: str, case_id: str | None, case_so
         qps_peak_ratio=float(row.get("qps_peak_ratio", 1.0)),
         multi_turn_share=float(row.get("multi_turn_share", 0.0)),
         turn_count_p90=float(row.get("turn_count_p90", 1.0)),
+        burst_windows=burst_windows,
+        input_token_samples=input_token_samples,
+        output_token_samples=output_token_samples,
+        snowball=snowball,
+        inter_turn_delay_samples=inter_turn_delay_samples,
+        ttft_ms_samples=ttft_ms_samples,
+        e2e_ms_samples=e2e_ms_samples,
+        itl_ms_samples=itl_ms_samples,
+        tpot_ms_samples=tpot_ms_samples,
     )
+
+
+def _samples_or_empty(df: pd.DataFrame, col: str) -> tuple[float, ...]:
+    if col not in df.columns:
+        return ()
+    s = df[col].dropna().astype(float)
+    return tuple(s.tolist()) if not s.empty else ()
+
+
+def _compute_tpot(df: pd.DataFrame) -> tuple[float, ...]:
+    """Time-Per-Output-Token = (e2e - ttft) / max(output_tokens-1, 1).
+
+    output_tokens<=1 또는 e2e/ttft 누락이면 행 단위로 스킵.
+    """
+    needed = {"e2e_ms", "ttft_ms", "output_tokens"}
+    if not needed.issubset(df.columns):
+        return ()
+    g = df.dropna(subset=["e2e_ms", "ttft_ms", "output_tokens"])
+    if g.empty:
+        return ()
+    out = g["output_tokens"].astype(float).clip(lower=2)
+    tpot = (g["e2e_ms"].astype(float) - g["ttft_ms"].astype(float)) / (out - 1.0)
+    tpot = tpot[tpot >= 0]
+    return tuple(tpot.tolist())

@@ -8,6 +8,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from ..spec.workload_spec import BurstWindow, TokenSnowballSpec
+
 
 @dataclass(frozen=True)
 class WorkloadCluster:
@@ -37,3 +39,21 @@ class WorkloadCluster:
     qps_peak_ratio: float = 1.0
     multi_turn_share: float = 0.0
     turn_count_p90: float = 1.0
+
+    # arrival 패턴 검출 결과 (BurstDetector)
+    burst_windows: tuple[BurstWindow, ...] = ()
+
+    # raw 토큰 샘플 (분포 family fit용). 메모리 효율 위해 윈도우별로 매번
+    # 전달하기보다 categorize 단계에서 한 번 채운다. 비어있으면 fit 스킵.
+    input_token_samples: tuple[float, ...] = ()
+    output_token_samples: tuple[float, ...] = ()
+
+    # 멀티턴 분석 결과 (snowball + inter-turn delay)
+    snowball: TokenSnowballSpec | None = None
+    inter_turn_delay_samples: tuple[float, ...] = ()
+
+    # SLO 관측치 (request log + Prom 통합 시 채움). 비어있으면 spec.slo는 빈 객체.
+    ttft_ms_samples: tuple[float, ...] = ()
+    e2e_ms_samples: tuple[float, ...] = ()
+    itl_ms_samples: tuple[float, ...] = ()
+    tpot_ms_samples: tuple[float, ...] = ()

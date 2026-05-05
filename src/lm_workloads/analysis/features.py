@@ -95,8 +95,9 @@ class WindowFeatureRow:
 def per_window_features(
     df: pd.DataFrame,
     *,
-    window: str = "10min",
-    group_by: tuple[str, ...] = ("source_endpoint",),
+    window: str = "1min",
+    group_by: tuple[str, ...] = ("model", "source_endpoint"),
+    min_samples: int = 5,
 ) -> pd.DataFrame:
     """시간 윈도우 + group_by 키 단위로 feature 집계.
 
@@ -123,7 +124,7 @@ def per_window_features(
             window_start = keys
             grp_keys = ()
 
-        if len(g) < 5:
+        if len(g) < min_samples:
             continue
 
         input_t = g["input_tokens"].dropna().astype(float)

@@ -14,8 +14,10 @@ from typing import Iterable
 
 from .. import __version__
 from ..analysis.cluster import WorkloadCluster
+from ..analysis.stats import fit_to_dist_spec
 from ..spec.catalog import default_registry
 from ..spec.workload_spec import (
+    AnomalyFlags,
     Classification,
     DistSpec,
     PayloadDistributions,
@@ -70,36 +72,67 @@ class SyntheticGenerator(WorkloadGenerator):
             tags = ["unmatched"]
 
         # 2. 트래픽 패턴
-        arrival = select_arrival(cluster.qps_mean, cluster.qps_peak_ratio)
+        arrival = select_arrival(
+            cluster.qps_mean,
+            cluster.qps_peak_ratio,
+            burst_windows=cluster.burst_windows,
+        )
+        # qps_peak_ratio < 1.0 (윈도우 짧을 때) 가드 — quantile 단조성 보호
+        peak_ratio = max(cluster.qps_peak_ratio, 1.0)
         traffic = TrafficPattern(
             qps=StatSummary(
                 mean=cluster.qps_mean,
                 p50=cluster.qps_mean,
-                p99=cluster.qps_mean * cluster.qps_peak_ratio,
+                p99=cluster.qps_mean * peak_ratio,
             ),
             arrival=arrival,
+            burst_windows=list(cluster.burst_windows),
         )
 
-        # 3. payload 분포
-        in_mean = max(cluster.input_tokens_p50, 1.0)
-        in_stddev = max(cluster.input_tokens_p90 - cluster.input_tokens_p50, 1.0)
-        out_mean = max(cluster.output_tokens_p50, 1.0)
-        out_stddev = max(cluster.output_tokens_p90 - cluster.output_tokens_p50, 1.0)
-        payload = PayloadDistributions(
-            input_tokens=DistSpec(family="normal", mean=in_mean, stddev=in_stddev),
-            output_tokens=DistSpec(family="normal", mean=out_mean, stddev=out_stddev),
-        )
+        # 3. payload 분포 — raw 샘플이 있으면 KS-test로 family 자동 결정
+        if cluster.input_token_samples:
+            input_dist = fit_to_dist_spec(cluster.input_token_samples, units="tokens")
+        else:
+            in_mean = max(cluster.input_tokens_p50, 1.0)
+            in_stddev = max(cluster.input_tokens_p90 - cluster.input_tokens_p50, 1.0)
+            input_dist = DistSpec(family="normal", mean=in_mean, stddev=in_stddev)
+        if cluster.output_token_samples:
+            output_dist = fit_to_dist_spec(cluster.output_token_samples, units="tokens")
+        else:
+            out_mean = max(cluster.output_tokens_p50, 1.0)
+            out_stddev = max(cluster.output_tokens_p90 - cluster.output_tokens_p50, 1.0)
+            output_dist = DistSpec(family="normal", mean=out_mean, stddev=out_stddev)
+        payload = PayloadDistributions(input_tokens=input_dist, output_tokens=output_dist)
 
-        # 4. multi-turn
+        # 4. multi-turn (turn_count + inter_turn_delay)
         turns = None
         if cluster.multi_turn_share >= 0.4 or cluster.turn_count_p90 >= 2.0:
+            inter_delay = _stat_from_samples(cluster.inter_turn_delay_samples)
+            # snowball detection을 만족할 정도면 turn_count를 cluster 추정치로 채움
+            turn_mean = max(cluster.turn_count_p90, 2.0)
             turns = TurnDistribution(
-                turn_count=StatSummary(mean=max(cluster.turn_count_p90, 2.0)),
+                turn_count=StatSummary(mean=turn_mean),
+                inter_turn_delay_ms=inter_delay,
                 multi_turn_share=min(max(cluster.multi_turn_share, 0.5), 1.0),
             )
 
-        # 5. SLO은 빈 값 (request log만으로는 운영 latency 모르므로). 향후 prom 어댑터에서 채움.
-        slo = SLOObservation()
+        # 5. snowball + anomaly flag
+        snowball = cluster.snowball
+        anomalies = AnomalyFlags(
+            burst=bool(cluster.burst_windows),
+            snowball=snowball is not None,
+        )
+
+        # 6. SLO observation — request log/Prom 어댑터가 채워준 latency 샘플로부터 도출
+        out_mean = output_dist.mean if output_dist.mean is not None else 0.0
+        slo = SLOObservation(
+            ttft_ms=_stat_from_samples(cluster.ttft_ms_samples),
+            e2e_ms=_stat_from_samples(cluster.e2e_ms_samples),
+            itl_ms=_stat_from_samples(cluster.itl_ms_samples),
+            tpot_ms=_stat_from_samples(cluster.tpot_ms_samples),
+            throughput_req_per_s=cluster.qps_mean if cluster.qps_mean > 0 else None,
+            throughput_tok_per_s=(cluster.qps_mean * out_mean) if (cluster.qps_mean > 0 and out_mean > 0) else None,
+        )
 
         # 6. meta
         cluster_window = SourceWindow(
@@ -119,6 +152,8 @@ class SyntheticGenerator(WorkloadGenerator):
             generator_version=f"workloads/{__version__}",
         )
 
+        # snowball requires turns.turn_count.mean >= 2 (model validator)
+        snowball_attached = snowball if (snowball is not None and turns is not None) else None
         return WorkloadSpec(
             meta=meta,
             classification=Classification(
@@ -131,7 +166,9 @@ class SyntheticGenerator(WorkloadGenerator):
             traffic=traffic,
             payload=payload,
             turns=turns,
+            snowball=snowball_attached,
             slo=slo,
+            anomalies=anomalies,
         )
 
 
@@ -149,3 +186,20 @@ def _normalize_id(raw: str) -> str:
     s = "".join(ch.lower() if ch.isalnum() else "-" for ch in raw)
     s = "-".join(filter(None, s.split("-")))
     return s or "auto-spec"
+
+
+def _stat_from_samples(samples) -> StatSummary | None:
+    """샘플 시퀀스 → StatSummary (mean + p50/p95/p99). 비어있으면 None."""
+    import numpy as np
+
+    arr = np.asarray(list(samples), dtype=float)
+    arr = arr[np.isfinite(arr)]
+    if arr.size == 0:
+        return None
+    return StatSummary(
+        mean=float(arr.mean()),
+        stddev=float(arr.std(ddof=1)) if arr.size >= 2 else 0.0,
+        p50=float(np.quantile(arr, 0.50)),
+        p95=float(np.quantile(arr, 0.95)) if arr.size >= 5 else None,
+        p99=float(np.quantile(arr, 0.99)) if arr.size >= 5 else None,
+    )
