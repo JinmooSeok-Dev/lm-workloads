@@ -17,12 +17,12 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Iterable, Literal
+from typing import Literal
 
 import yaml
-
 
 # ────────────────────────────────────────────────────────────────────────────
 # 거친 입자 enum (분류기/exporter type-checked switch용)

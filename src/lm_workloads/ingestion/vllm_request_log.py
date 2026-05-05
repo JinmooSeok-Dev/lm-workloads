@@ -23,10 +23,10 @@ vLLM은 운영 모드에서 요청별 NDJSON 로그를 떨굴 수 있다 (또는
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, ClassVar, Iterator
+from typing import Any, ClassVar
 
 from .base import IngestionAdapter, MetricSample, RawEvent
 

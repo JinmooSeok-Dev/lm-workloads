@@ -7,9 +7,12 @@ load한다 (plugins.py 참조).
 
 from __future__ import annotations
 
+from .azure_llm_trace import AzureLlmTraceAdapter
 from .base import IngestionAdapter
+from .huggingface_dataset import HuggingFaceDatasetAdapter
 from .llmd_epp_prometheus import LlmdEppPrometheusAdapter
 from .llmd_gateway import LlmdGatewayLogAdapter
+from .mooncake_trace import MooncakeTraceAdapter
 from .prodstack_router import ProdStackRouterLogAdapter, ProdStackRouterPromAdapter
 from .vllm_prometheus import VllmPrometheusAdapter
 from .vllm_request_log import VllmRequestLogAdapter
@@ -21,6 +24,9 @@ _BUILTIN: dict[str, type[IngestionAdapter]] = {
     LlmdEppPrometheusAdapter.name: LlmdEppPrometheusAdapter,
     ProdStackRouterLogAdapter.name: ProdStackRouterLogAdapter,
     ProdStackRouterPromAdapter.name: ProdStackRouterPromAdapter,
+    HuggingFaceDatasetAdapter.name: HuggingFaceDatasetAdapter,
+    AzureLlmTraceAdapter.name: AzureLlmTraceAdapter,
+    MooncakeTraceAdapter.name: MooncakeTraceAdapter,
 }
 
 

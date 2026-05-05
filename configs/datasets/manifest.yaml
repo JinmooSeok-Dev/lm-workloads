@@ -1,0 +1,110 @@
+# Dataset manifest — 외부 trace/dataset의 ID/URL/라이선스/컬럼 매핑.
+# 데이터 본문은 repo에 포함하지 않는다. 첫 사용 시 ~/.cache/lm-workloads/ 로 fetch.
+# SHA256은 첫 fetch 시 검증; 비워두면 검증 스킵.
+
+datasets:
+  - id: azure-llm-trace-2023-conv
+    kind: azure-llm-trace
+    url: https://raw.githubusercontent.com/Azure/AzurePublicDataset/master/data/AzureLLMInferenceTrace_conv.csv
+    sha256: ""
+    bytes: 719188
+    license: CC-BY-4.0
+    citation: "Patel et al., Splitwise: Efficient generative LLM inference using phase splitting, ISCA 2024"
+    homepage: https://github.com/Azure/AzurePublicDataset
+    columns:
+      timestamp: TIMESTAMP
+      input_tokens: ContextTokens
+      output_tokens: GeneratedTokens
+    notes: "single-stream trace, no conversation_id"
+
+  - id: azure-llm-trace-2023-code
+    kind: azure-llm-trace
+    url: https://raw.githubusercontent.com/Azure/AzurePublicDataset/master/data/AzureLLMInferenceTrace_code.csv
+    sha256: ""
+    bytes: 320117
+    license: CC-BY-4.0
+    citation: "Patel et al., Splitwise: Efficient generative LLM inference using phase splitting, ISCA 2024"
+    homepage: https://github.com/Azure/AzurePublicDataset
+    columns:
+      timestamp: TIMESTAMP
+      input_tokens: ContextTokens
+      output_tokens: GeneratedTokens
+    notes: "code completion stream"
+
+  - id: mooncake-fast25-conv
+    kind: mooncake-trace
+    url: https://raw.githubusercontent.com/kvcache-ai/Mooncake/main/FAST25-release/traces/conversation_trace.jsonl
+    sha256: ""
+    bytes: 3029533
+    license: Apache-2.0
+    citation: "Qin et al., Mooncake: Trading More Storage for Less Computation, FAST 2025"
+    homepage: https://github.com/kvcache-ai/Mooncake
+    columns:
+      timestamp: timestamp
+      input_tokens: input_length
+      output_tokens: output_length
+      prefix_blocks: hash_ids
+    notes: "hash_ids encode KV cache prefix blocks for cross-request prefix sharing"
+
+  - id: mooncake-fast25-toolagent
+    kind: mooncake-trace
+    url: https://raw.githubusercontent.com/kvcache-ai/Mooncake/main/FAST25-release/traces/toolagent_trace.jsonl
+    sha256: ""
+    bytes: 0
+    license: Apache-2.0
+    citation: "Qin et al., Mooncake: Trading More Storage for Less Computation, FAST 2025"
+    homepage: https://github.com/kvcache-ai/Mooncake
+    columns:
+      timestamp: timestamp
+      input_tokens: input_length
+      output_tokens: output_length
+      prefix_blocks: hash_ids
+    notes: "tool-use agent workload"
+
+  # HuggingFace dataset (lazy fetch via `datasets` lib; columns map dataset fields)
+  - id: lmsys-chat-1m
+    kind: huggingface-dataset
+    hf_path: lmsys/lmsys-chat-1m
+    hf_split: train
+    hf_streaming: true
+    license: "LMSYS-Chat-1M Dataset Agreement"
+    citation: "Zheng et al., LMSYS-Chat-1M: A Large-Scale Real-World LLM Conversation Dataset, ICLR 2024"
+    homepage: https://huggingface.co/datasets/lmsys/lmsys-chat-1m
+    case_id: stage2-chat-generic
+    case_stage: 2
+    columns:
+      conversation: conversation
+      multi_turn_share: turn
+      model: model
+    notes: "1M real conversations; multi-turn"
+
+  - id: swebench-verified
+    kind: huggingface-dataset
+    hf_path: princeton-nlp/SWE-bench_Verified
+    hf_split: test
+    hf_streaming: true
+    license: MIT
+    citation: "Jimenez et al., SWE-bench: Can Language Models Resolve Real-World GitHub Issues?, ICLR 2024"
+    homepage: https://huggingface.co/datasets/princeton-nlp/SWE-bench_Verified
+    case_id: stage3-agent-swe
+    case_stage: 3
+    columns:
+      problem_statement: problem_statement
+      patch: patch
+      repo: repo
+    notes: "agent-style coding tasks; long input/output"
+
+  - id: mt-bench
+    kind: huggingface-dataset
+    hf_path: HuggingFaceH4/mt_bench_prompts
+    hf_split: train
+    hf_streaming: true
+    license: CC-BY-4.0
+    citation: "Zheng et al., Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena, NeurIPS 2023"
+    homepage: https://huggingface.co/datasets/HuggingFaceH4/mt_bench_prompts
+    case_id: stage2-chat-mt-eval
+    case_stage: 2
+    columns:
+      prompts: prompt
+      category: category
+    notes: "80 multi-turn evaluation prompts"

@@ -8,14 +8,14 @@ W3 범위: normal / lognormal 만. zipf/bimodal/empirical은 후속.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Iterable, Literal
+from typing import Literal
 
 import numpy as np
 from scipy import stats
 
 from ..spec.workload_spec import DistSpec
-
 
 FittedFamily = Literal["normal", "lognormal", "constant"]
 

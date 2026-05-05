@@ -184,7 +184,7 @@ def per_window_features(
             "window_id": f"{window_start.isoformat()}::{':'.join(map(str, grp_keys))}" if grp_keys
             else window_start.isoformat(),
         }
-        for k, v in zip(actual_group_by, grp_keys):
+        for k, v in zip(actual_group_by, grp_keys, strict=False):
             row[k] = v
         rows.append(row)
 

@@ -7,7 +7,6 @@ from datetime import datetime, timedelta, timezone
 import pandas as pd
 
 from lm_workloads.analysis.snowball import (
-    SnowballParams,
     aggregate_snowball,
     detect_snowball,
     inter_turn_delay_ms,

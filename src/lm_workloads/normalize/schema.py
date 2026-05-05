@@ -7,7 +7,6 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-
 Status = Literal["success", "error", "timeout", "cancelled"]
 
 

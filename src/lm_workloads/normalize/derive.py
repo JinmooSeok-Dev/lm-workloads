@@ -12,8 +12,8 @@ W4+ 대용량 대응 시 store 단계 SQL ROW_NUMBER 후처리로 옮길 수 있
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Iterator
 from datetime import timedelta
-from typing import Iterable, Iterator
 
 from ..ingestion.base import RawEvent
 from .schema import RequestRow
@@ -30,7 +30,7 @@ def to_request_rows(events: Iterable[RawEvent], *, source: str) -> Iterator[Requ
         if ev.conversation_id:
             by_conv.setdefault(ev.conversation_id, []).append(ev)
 
-    for conv_id, group in by_conv.items():
+    for _conv_id, group in by_conv.items():
         group.sort(key=lambda e: e.ts)
         for i, ev in enumerate(group):
             turn_idx_map[ev.event_id] = i

@@ -5,9 +5,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable
 
 from ..analysis.categorize import Categorizer, HybridCategorizer
 from ..export import SpecExporter, get_exporter

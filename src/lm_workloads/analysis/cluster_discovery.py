@@ -144,7 +144,7 @@ class KMeansDiscoverer(CaseDiscoverer):
         if k_lo >= k_hi:
             k_hi = k_lo + 1
 
-        best_k, best_score, best_labels, best_model = None, -1.0, None, None
+        best_k, best_score, best_labels, _best_model = None, -1.0, None, None
         for k in range(k_lo, k_hi + 1):
             if k >= len(df):
                 break
@@ -154,7 +154,7 @@ class KMeansDiscoverer(CaseDiscoverer):
                 continue
             score = float(silhouette_score(Xs, labels))
             if score > best_score:
-                best_k, best_score, best_labels, best_model = k, score, labels, model
+                best_k, best_score, best_labels, _best_model = k, score, labels, model
 
         if best_labels is None:
             return DiscoveryReport(

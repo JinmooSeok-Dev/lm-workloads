@@ -11,12 +11,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## 빌드 / 실행 / 테스트
 
 ```bash
-# editable install (dev extras 포함)
-pip install -e ".[prom,trace,stl,dev]"
+# editable install (dev extras 포함; bench는 HF datasets 등 포함)
+pip install -e ".[prom,trace,stl,bench,dev]"
 
 # entrypoint (pyproject.toml의 [project.scripts])
 workloads run-cycle --source vllm-log --input examples/vllm_request_log/sample.ndjson --out out
 workloads ingest    --source vllm-prom --input http://localhost:8000/metrics
+
+# 외부 trace dataset (Azure / Mooncake / HF) 조회 + lazy fetch
+workloads datasets list
+workloads datasets fetch azure-llm-trace-2023-conv
+workloads run-cycle --source mooncake-trace --input mooncake-fast25-conv --out out
 
 # 단위/통합 테스트
 pytest tests/unit
@@ -39,11 +44,12 @@ ingestion → normalize(DuckDB) → analysis(supervised+unsupervised) → synth 
 
 | 레이어 | ABC | 1차 구현 | 입력 | 출력 |
 |---|---|---|---|---|
-| `ingestion/` | `IngestionAdapter` | `VllmRequestLogAdapter`, `VllmPrometheusAdapter`, `LlmdGatewayLogAdapter`, `LlmdEppPrometheusAdapter` | 로그 파일 / Prom URL / 라우터 dump | `RawEvent` / `MetricSample` |
+| `ingestion/` | `IngestionAdapter` | `VllmRequestLogAdapter`, `VllmPrometheusAdapter`, `LlmdGatewayLogAdapter`, `LlmdEppPrometheusAdapter`, `ProdStackRouter*Adapter`, `HuggingFaceDatasetAdapter`, `AzureLlmTraceAdapter`, `MooncakeTraceAdapter` | 로그 / Prom / 라우터 / dataset id | `RawEvent` / `MetricSample` |
 | `normalize/` | `WorkloadStore` | `DuckDBStore` | RawEvent / MetricSample stream | DuckDB `requests` / `metrics_ts` |
-| `analysis/` | `Categorizer` + `CaseDiscoverer` | `HybridCategorizer` + `KMeansDiscoverer` | DuckDB query | `WorkloadCluster` |
-| `synth/` | `WorkloadGenerator` | `SyntheticGenerator` | `WorkloadCluster` | `WorkloadSpec` |
+| `analysis/` | `Categorizer` + `CaseDiscoverer` | `HybridCategorizer` + `KMeansDiscoverer`, `LabeledCategorizer` (dataset 라벨 우회) | DuckDB query | `WorkloadCluster` |
+| `synth/` | `WorkloadGenerator` | `SyntheticGenerator`, `TraceReplayGenerator` | `WorkloadCluster` | `WorkloadSpec` |
 | `export/` | `SpecExporter` | `NativeYamlExporter` | `WorkloadSpec` | YAML |
+| `datasets/` | — (manifest) | `configs/datasets/manifest.yaml` + `~/.cache/lm-workloads/` lazy fetch | dataset id | local cache path |
 
 분류는 두 트랙이 결합된다 — supervised(카탈로그 매칭) + unsupervised(잔여 데이터 클러스터링). 사용자 검토를 거쳐 discovered → curated로 promote한다.
 
@@ -64,9 +70,16 @@ ingestion → normalize(DuckDB) → analysis(supervised+unsupervised) → synth 
 |---|---|
 | W1 | vLLM request log adapter + 룰 기반 분류 + synthetic + native YAML exporter (✓ 완료) |
 | W2 | vLLM Prometheus + llm-d gateway access log + llm-d EPP `/metrics` 어댑터 (✓ 완료) |
-| W3 | production-stack router adapter + BurstDetector 본구현 + lognormal fitting + window 튜닝 |
-| W4 | TensorRT-LLM (Triton) adapter + TraceReplayGenerator + golden round-trip |
-| W4+ | tenant/session segmentation + OTel context + 비지도 자동 promote + 스케줄 자동화 |
+| W3 | production-stack router adapter + BurstDetector 본구현 + lognormal fitting + window 튜닝 (✓ 완료) |
+| W4 | HuggingFace + Azure LLM Trace + Mooncake adapter (lazy fetch) + LabeledCategorizer + TraceReplayGenerator (✓ 완료) |
+| W5 | TensorRT-LLM (Triton) adapter + tenant/session segmentation + OTel context + golden round-trip |
+| W5+ | 비지도 자동 promote + 스케줄 자동화 + 의미기반 클러스터링 (dogfooding) |
+
+### 외부 trace dataset (W4)
+
+Azure Public Dataset(Splitwise, CC-BY-4.0)과 Mooncake FAST'25 trace(Apache-2.0), HuggingFace dataset을 *labeled* 입력으로 흡수한다. 본문은 repo에 포함하지 않고 첫 호출 시 `~/.cache/lm-workloads/traces/` 로 fetch한다. 환경변수 `LM_WORKLOADS_CACHE` 로 cache 위치 override.
+
+manifest entry는 `case_id`/`case_stage`를 가질 수 있다. `LabeledCategorizer`는 분류기를 우회하고 그 라벨을 그대로 cluster.case_id로 매핑하며, `TraceReplayGenerator`는 trace의 원본 URL을 spec.reproduction.replay_artifact에 첨부한다 (preferred="replay").
 
 llm-d는 EPP가 모든 요청이 통과하는 자연스러운 수집 지점이라 vLLM 다음 우선순위. llm-d/production-stack 둘 다 router 단 패턴이라 W2~W3에서 공통 베이스 클래스로 재사용.
 

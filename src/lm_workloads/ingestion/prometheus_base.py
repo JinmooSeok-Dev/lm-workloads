@@ -21,7 +21,6 @@ from typing import Any, ClassVar
 
 from .base import IngestionAdapter, MetricSample, RawEvent
 
-
 # Prometheus 텍스트 한 줄: name{label1="v1",label2="v2"} value [timestamp_ms]
 _METRIC_LINE = re.compile(
     r"^(?P<name>[a-zA-Z_:][a-zA-Z0-9_:]*)"

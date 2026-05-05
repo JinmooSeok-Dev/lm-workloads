@@ -27,11 +27,16 @@ dependencies = [
 prom = ["requests>=2.31"]
 trace = ["pyarrow>=15.0"]
 stl = ["statsmodels>=0.14"]
+bench = [
+    "requests>=2.31",
+    "datasets>=2.18",
+]
 dev = [
     "pytest>=7.4",
     "pytest-cov>=4.1",
     "ruff>=0.4",
     "mypy>=1.8",
+    "responses>=0.25",
 ]
 
 [project.scripts]
@@ -44,6 +49,9 @@ llm-d-gateway          = "lm_workloads.ingestion.llmd_gateway:LlmdGatewayLogAdap
 llm-d-epp              = "lm_workloads.ingestion.llmd_epp_prometheus:LlmdEppPrometheusAdapter"
 prodstack-router-log   = "lm_workloads.ingestion.prodstack_router:ProdStackRouterLogAdapter"
 prodstack-router-prom  = "lm_workloads.ingestion.prodstack_router:ProdStackRouterPromAdapter"
+huggingface-dataset    = "lm_workloads.ingestion.huggingface_dataset:HuggingFaceDatasetAdapter"
+azure-llm-trace        = "lm_workloads.ingestion.azure_llm_trace:AzureLlmTraceAdapter"
+mooncake-trace         = "lm_workloads.ingestion.mooncake_trace:MooncakeTraceAdapter"
 
 [project.entry-points."lm_workloads.exporters"]
 native       = "lm_workloads.export.native_yaml:NativeYamlExporter"

@@ -7,6 +7,8 @@ from pathlib import Path
 
 import click
 
+from .datasets.manifest import ensure_local, list_datasets, resolve_cache_path
+from .datasets.manifest import find as find_dataset
 from .ingestion.registry import list_adapters
 from .orchestrate.ingest import ingest as ingest_one
 from .orchestrate.pipeline import run_cycle
@@ -111,6 +113,41 @@ def catalog_promote(case_ids: tuple[str, ...]) -> None:
     """discovered 케이스를 curated YAML로 승격."""
     n = promote_to_curated(case_ids)
     click.echo(f"promoted {n} case(s) → curated")
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# datasets: 외부 trace manifest 조회 + lazy fetch
+# ────────────────────────────────────────────────────────────────────────────
+
+@cli.group()
+def datasets() -> None:
+    """외부 trace dataset (Azure/Mooncake 등) 조회 및 캐시 관리."""
+
+
+@datasets.command("list")
+def datasets_list() -> None:
+    entries = list_datasets()
+    click.echo(f"# total: {len(entries)}")
+    for e in entries:
+        path = resolve_cache_path(e)
+        cached = "C" if path.exists() else "-"
+        click.echo(f"{cached} {e.id:34s} kind={e.kind:18s} license={e.license}")
+
+
+@datasets.command("fetch")
+@click.argument("dataset_id")
+@click.option("--force", is_flag=True, help="강제 재다운로드.")
+def datasets_fetch(dataset_id: str, force: bool) -> None:
+    entry = find_dataset(dataset_id)
+    path = ensure_local(entry, force=force)
+    click.echo(f"cached: {path}")
+
+
+@datasets.command("path")
+@click.argument("dataset_id")
+def datasets_path(dataset_id: str) -> None:
+    entry = find_dataset(dataset_id)
+    click.echo(str(resolve_cache_path(entry)))
 
 
 # ────────────────────────────────────────────────────────────────────────────

@@ -9,8 +9,8 @@ W2~ : KS-test fitting으로 lognormal/zipf 자동 선택.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from datetime import datetime, timezone
-from typing import Iterable
 
 from .. import __version__
 from ..analysis.cluster import WorkloadCluster

@@ -9,7 +9,6 @@ import yaml
 
 from lm_workloads.orchestrate.pipeline import run_cycle
 
-
 SAMPLE = Path(__file__).resolve().parents[2] / "examples" / "vllm_request_log" / "sample.ndjson"
 
 

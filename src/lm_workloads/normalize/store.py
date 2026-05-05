@@ -7,9 +7,9 @@ DuckDB는 1차 구현체.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
-from typing import Iterable
 
 import duckdb
 import pandas as pd

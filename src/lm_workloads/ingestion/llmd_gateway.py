@@ -31,13 +31,11 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, ClassVar
 
 from .base import IngestionAdapter, MetricSample, RawEvent
 from .vllm_request_log import _normalize_status, _parse_ts, _pick, _to_float, _to_int
-
 
 _REQ_ID_KEYS = ("request_id", "req_id", "x_request_id", "x-request-id")
 _TS_KEYS = ("start_time", "timestamp", "ts", "@timestamp")
