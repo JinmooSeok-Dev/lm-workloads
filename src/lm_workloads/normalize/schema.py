@@ -37,3 +37,15 @@ class RequestRow(BaseModel):
     status: Status | None = None
     model: str | None = None
     route: str | None = None
+
+
+class MetricRow(BaseModel):
+    """metrics_ts 테이블과 1:1. labels는 JSON 문자열로 직렬화."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source: str
+    ts: datetime
+    name: str
+    labels: str | None = None       # JSON encoded {label: value}
+    value: float

@@ -14,7 +14,7 @@ from typing import Iterable
 import duckdb
 import pandas as pd
 
-from .schema import RequestRow
+from .schema import MetricRow, RequestRow
 
 _DDL_PATH = Path(__file__).resolve().parent / "ddl.sql"
 
@@ -26,12 +26,25 @@ class WorkloadStore(ABC):
     def upsert_requests(self, rows: Iterable[RequestRow]) -> int: ...
 
     @abstractmethod
+    def insert_metrics(self, rows: Iterable[MetricRow]) -> int: ...
+
+    @abstractmethod
     def query_requests(
         self,
         *,
         since: datetime | None = None,
         until: datetime | None = None,
         source: str | None = None,
+    ) -> pd.DataFrame: ...
+
+    @abstractmethod
+    def query_metrics(
+        self,
+        *,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        source: str | None = None,
+        name_prefix: str | None = None,
     ) -> pd.DataFrame: ...
 
     @abstractmethod
@@ -67,6 +80,18 @@ class DuckDBStore(WorkloadStore):
         self.conn.unregister("_inbound_requests")
         return len(records)
 
+    def insert_metrics(self, rows: Iterable[MetricRow]) -> int:
+        records = [r.model_dump() for r in rows]
+        if not records:
+            return 0
+        df = pd.DataFrame(records)
+        self.conn.register("_inbound_metrics", df)
+        self.conn.execute(
+            "INSERT INTO metrics_ts SELECT * FROM _inbound_metrics"
+        )
+        self.conn.unregister("_inbound_metrics")
+        return len(records)
+
     def query_requests(
         self,
         *,
@@ -87,6 +112,32 @@ class DuckDBStore(WorkloadStore):
             params.append(source)
         where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
         sql = f"SELECT * FROM requests {where} ORDER BY started_at"
+        return self.conn.execute(sql, params).df()
+
+    def query_metrics(
+        self,
+        *,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        source: str | None = None,
+        name_prefix: str | None = None,
+    ) -> pd.DataFrame:
+        clauses: list[str] = []
+        params: list = []
+        if since is not None:
+            clauses.append("ts >= ?")
+            params.append(since)
+        if until is not None:
+            clauses.append("ts < ?")
+            params.append(until)
+        if source is not None:
+            clauses.append("source = ?")
+            params.append(source)
+        if name_prefix is not None:
+            clauses.append("name LIKE ?")
+            params.append(f"{name_prefix}%")
+        where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+        sql = f"SELECT * FROM metrics_ts {where} ORDER BY ts"
         return self.conn.execute(sql, params).df()
 
     def close(self) -> None:

@@ -38,9 +38,10 @@ dev = [
 workloads = "lm_workloads.cli:cli"
 
 [project.entry-points."lm_workloads.adapters"]
-vllm-log     = "lm_workloads.ingestion.vllm_request_log:VllmRequestLogAdapter"
-vllm-prom    = "lm_workloads.ingestion.vllm_prometheus:VllmPrometheusAdapter"
-prodstack    = "lm_workloads.ingestion.prodstack_router:ProdStackRouterAdapter"
+vllm-log       = "lm_workloads.ingestion.vllm_request_log:VllmRequestLogAdapter"
+vllm-prom      = "lm_workloads.ingestion.vllm_prometheus:VllmPrometheusAdapter"
+llm-d-gateway  = "lm_workloads.ingestion.llmd_gateway:LlmdGatewayLogAdapter"
+llm-d-epp      = "lm_workloads.ingestion.llmd_epp_prometheus:LlmdEppPrometheusAdapter"
 
 [project.entry-points."lm_workloads.exporters"]
 native       = "lm_workloads.export.native_yaml:NativeYamlExporter"

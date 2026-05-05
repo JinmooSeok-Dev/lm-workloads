@@ -8,6 +8,7 @@ from pathlib import Path
 import click
 
 from .ingestion.registry import list_adapters
+from .orchestrate.ingest import ingest as ingest_one
 from .orchestrate.pipeline import run_cycle
 from .spec.catalog import default_registry, promote_to_curated, reload_default_registry
 
@@ -51,6 +52,32 @@ def cmd_run_cycle(
     click.echo(f"exports:   {len(result.export_paths)}")
     for p in result.export_paths:
         click.echo(f"  - {p}")
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# ingest: events + metrics를 store에 적재 (run-cycle 보다 lower-level)
+# ────────────────────────────────────────────────────────────────────────────
+
+@cli.command("ingest")
+@click.option("--source", required=True, type=click.Choice(list_adapters()))
+@click.option(
+    "--input",
+    "input_path",
+    required=True,
+    help="파일 경로 또는 URL (Prometheus 어댑터는 http(s):// 지원).",
+)
+@click.option("--store", "store_path", default="data/db/workloads.duckdb", show_default=True)
+def cmd_ingest(source: str, input_path: str, store_path: str) -> None:
+    """1개 source에서 requests/metrics를 store로 적재."""
+    # 파일 경로면 존재 검증 (URL은 어댑터에서 처리)
+    if not (input_path.startswith(("http://", "https://", "file://"))):
+        if not Path(input_path).exists():
+            raise click.UsageError(f"input not found: {input_path}")
+    result = ingest_one(source=source, input_path=input_path, store_path=store_path)
+    click.echo(f"source:   {result.source}")
+    click.echo(f"requests: {result.request_count}")
+    click.echo(f"metrics:  {result.metric_count}")
+    click.echo(f"store:    {store_path}")
 
 
 # ────────────────────────────────────────────────────────────────────────────

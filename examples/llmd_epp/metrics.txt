@@ -1,0 +1,32 @@
+# HELP inference_model_request_total Total inference requests by model.
+# TYPE inference_model_request_total counter
+inference_model_request_total{model="qwen2.5-7b",status="success"} 1234
+inference_model_request_total{model="qwen2.5-7b",status="error"} 7
+inference_model_request_total{model="llama-3.1-8b",status="success"} 542
+# HELP inference_request_duration_seconds Inference request duration.
+# TYPE inference_request_duration_seconds histogram
+inference_request_duration_seconds_bucket{model="qwen2.5-7b",le="0.1"} 23
+inference_request_duration_seconds_bucket{model="qwen2.5-7b",le="0.5"} 412
+inference_request_duration_seconds_bucket{model="qwen2.5-7b",le="1.0"} 980
+inference_request_duration_seconds_bucket{model="qwen2.5-7b",le="+Inf"} 1241
+inference_request_duration_seconds_sum{model="qwen2.5-7b"} 612.5
+inference_request_duration_seconds_count{model="qwen2.5-7b"} 1241
+# HELP inference_request_queue_seconds Time spent in EPP queue before dispatch.
+# TYPE inference_request_queue_seconds histogram
+inference_request_queue_seconds_bucket{le="0.01"} 1100
+inference_request_queue_seconds_bucket{le="0.1"} 1240
+inference_request_queue_seconds_bucket{le="+Inf"} 1241
+# HELP inference_pool_ready_pods Number of ready pods per inference pool.
+# TYPE inference_pool_ready_pods gauge
+inference_pool_ready_pods{pool="qwen-pool"} 4
+inference_pool_ready_pods{pool="llama-pool"} 2
+# HELP epp_request_total EPP requests handled.
+# TYPE epp_request_total counter
+epp_request_total 1783
+# HELP epp_routing_decision_total Routing decisions by reason.
+# TYPE epp_routing_decision_total counter
+epp_routing_decision_total{reason="kv_aware"} 1240
+epp_routing_decision_total{reason="round_robin"} 543
+# HELP some_other_metric_we_skip Should be filtered out.
+# TYPE some_other_metric_we_skip gauge
+some_other_metric_we_skip 999
