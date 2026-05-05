@@ -32,7 +32,8 @@ from .base import IngestionAdapter, MetricSample, RawEvent
 
 _TS_KEYS = ("ts", "timestamp", "time", "started_at")
 _REQID_KEYS = ("request_id", "req_id", "id")
-_CONV_KEYS = ("conversation_id", "session_id", "conv_id")
+_CONV_KEYS = ("conversation_id", "conv_id")
+_SESSION_KEYS = ("session_id", "x-session-id")
 _INPUT_TOK_KEYS = ("prompt_tokens", "input_tokens", "num_prompt_tokens")
 _OUTPUT_TOK_KEYS = ("completion_tokens", "output_tokens", "generated_tokens", "num_generated_tokens")
 _CACHED_TOK_KEYS = ("cached_tokens", "cached_prompt_tokens", "num_cached_tokens")
@@ -42,6 +43,11 @@ _ITL_KEYS = ("itl_ms", "inter_token_latency_ms", "tpot_ms")
 _STATUS_KEYS = ("status", "finish_reason", "outcome")
 _MODEL_KEYS = ("model", "model_name")
 _ROUTE_KEYS = ("route", "endpoint", "path")
+# W5: tenant + OTel context
+_TENANT_KEYS = ("tenant", "tenant_id", "x-tenant-id", "user_id", "x-user-id", "org_id")
+_TRACEPARENT_KEYS = ("traceparent", "x-traceparent", "trace_parent")
+_TRACE_ID_KEYS = ("trace_id", "x-trace-id", "trace.id")
+_SPAN_ID_KEYS = ("span_id", "x-span-id", "parent_id", "trace.span_id")
 
 
 def _pick(d: dict[str, Any], keys: Iterable[str]) -> Any:
@@ -109,6 +115,7 @@ class VllmRequestLogAdapter(IngestionAdapter):
                 req_id = _pick(obj, _REQID_KEYS)
                 event_id = f"{path.name}:{lineno}"
 
+                trace_id, span_id = _resolve_otel_context(obj)
                 yield RawEvent(
                     event_id=event_id,
                     ts=ts,
@@ -124,12 +131,39 @@ class VllmRequestLogAdapter(IngestionAdapter):
                     status=_normalize_status(_pick(obj, _STATUS_KEYS)),
                     model=_pick(obj, _MODEL_KEYS),
                     route=_pick(obj, _ROUTE_KEYS),
+                    tenant=_pick(obj, _TENANT_KEYS),
+                    session_id=_pick(obj, _SESSION_KEYS),
+                    trace_id=trace_id,
+                    span_id=span_id,
                     raw=obj,
                 )
 
     def stream_metrics(self, source: str | Path | dict[str, Any]) -> Iterator[MetricSample]:
         # request log 어댑터는 시계열 메트릭을 내지 않는다.
         return iter(())
+
+
+def _parse_traceparent(value: Any) -> tuple[str | None, str | None]:
+    """W3C traceparent ``00-<trace_id>-<span_id>-<flags>`` → (trace_id, span_id)."""
+    if not isinstance(value, str):
+        return None, None
+    parts = value.strip().split("-")
+    if len(parts) != 4:
+        return None, None
+    _version, trace_id, span_id, _flags = parts
+    if len(trace_id) != 32 or len(span_id) != 16:
+        return None, None
+    return trace_id, span_id
+
+
+def _resolve_otel_context(obj: dict[str, Any]) -> tuple[str | None, str | None]:
+    """traceparent / 개별 trace_id+span_id 둘 다 지원."""
+    tp = _pick(obj, _TRACEPARENT_KEYS)
+    if tp is not None:
+        t, s = _parse_traceparent(tp)
+        if t is not None:
+            return t, s
+    return _pick(obj, _TRACE_ID_KEYS), _pick(obj, _SPAN_ID_KEYS)
 
 
 def _to_int(v: Any) -> int | None:

@@ -35,6 +35,12 @@ class RawEvent(BaseModel):
     status: Literal["success", "error", "timeout", "cancelled"] | None = None
     model: str | None = None
     route: str | None = None
+    # multi-tenant / session segmentation (W5)
+    tenant: str | None = None
+    session_id: str | None = None
+    # OTel context (W5; W3C traceparent → trace-id / parent-id)
+    trace_id: str | None = None
+    span_id: str | None = None
     raw: dict[str, Any] = Field(default_factory=dict)
 
 

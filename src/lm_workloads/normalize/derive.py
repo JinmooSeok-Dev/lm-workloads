@@ -56,4 +56,8 @@ def to_request_rows(events: Iterable[RawEvent], *, source: str) -> Iterator[Requ
             status=ev.status,
             model=ev.model,
             route=ev.route,
+            tenant=ev.tenant,
+            session_id=ev.session_id,
+            trace_id=ev.trace_id,
+            span_id=ev.span_id,
         )

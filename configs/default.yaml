@@ -9,7 +9,8 @@ discovered:
 
 categorizer:
   window: "1min"
-  group_by: [model, source_endpoint]
+  # tenant/route는 컬럼이 있을 때만 group_by에 자동 포함 (W5)
+  group_by: [model, tenant, route]
   match_threshold: 0.7
 
 discovery:

@@ -112,7 +112,10 @@ def per_window_features(
     df["started_at"] = pd.to_datetime(df["started_at"])
     df = df.set_index("started_at").sort_index()
 
-    actual_group_by = [g for g in group_by if g in df.columns]
+    # 컬럼이 존재하더라도 모두 NaN이면 group_by에서 제외 (W5: tenant/route 옵셔널)
+    actual_group_by = [
+        g for g in group_by if g in df.columns and df[g].notna().any()
+    ]
     grouper = [pd.Grouper(freq=window)] + actual_group_by
 
     rows: list[dict] = []

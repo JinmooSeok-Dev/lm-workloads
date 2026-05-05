@@ -15,11 +15,22 @@ CREATE TABLE IF NOT EXISTS requests (
   status            VARCHAR,
   model             VARCHAR,
   route             VARCHAR,
+  tenant            VARCHAR,
+  session_id        VARCHAR,
+  trace_id          VARCHAR,
+  span_id           VARCHAR,
   PRIMARY KEY (source, req_id, started_at)
 );
 
+-- W5 schema migration: 기존 store에 컬럼이 없으면 추가
+ALTER TABLE requests ADD COLUMN IF NOT EXISTS tenant     VARCHAR;
+ALTER TABLE requests ADD COLUMN IF NOT EXISTS session_id VARCHAR;
+ALTER TABLE requests ADD COLUMN IF NOT EXISTS trace_id   VARCHAR;
+ALTER TABLE requests ADD COLUMN IF NOT EXISTS span_id    VARCHAR;
+
 CREATE INDEX IF NOT EXISTS requests_started_idx ON requests(started_at);
 CREATE INDEX IF NOT EXISTS requests_conv_idx ON requests(conversation_id);
+CREATE INDEX IF NOT EXISTS requests_tenant_idx ON requests(tenant);
 
 CREATE TABLE IF NOT EXISTS metrics_ts (
   source            VARCHAR NOT NULL,

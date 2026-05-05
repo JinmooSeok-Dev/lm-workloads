@@ -1,0 +1,132 @@
+apiVersion: workloads/v1alpha1
+kind: WorkloadSpec
+meta:
+  id: labeled-replay
+  name: labeled-replay
+  description: ''
+  source_window:
+    captured_from: '2025-01-01T00:00:00Z'
+    captured_to: '2025-01-01T01:00:00Z'
+    duration_sec: 3600.0
+  source_endpoint:
+    model: meta-llama/Llama-3.1-8B-Instruct
+    route: /v1/completions
+    tenant: null
+    cluster: null
+    api_type: openai
+  tags: []
+  generated_at: '2025-01-01T00:00:00Z'
+  generator_version: lm-workloads/golden
+classification:
+  category: agent
+  stage: 3
+  confidence: 1.0
+  sub_category: stage3-agent-swe
+  role: unknown
+  rationale:
+  - labeled dataset (SWE-bench Verified)
+traffic:
+  qps:
+    mean: 0.5
+    stddev: 0.0
+    p50: 0.5
+    p95: null
+    p99: 0.5
+    p999: null
+    max: null
+    observed_max: null
+  concurrency: null
+  arrival:
+    kind: constant
+    rate: 0.5
+    duration_sec: 600.0
+    peak_rate: null
+    valley_rate: null
+    period_sec: null
+    burst_factor: null
+    burst_sec: null
+    idle_sec: null
+    replay_artifact_uri: null
+    seed: 42
+  burst_windows: []
+  error_rate: null
+  status_breakdown: null
+payload:
+  input_tokens:
+    family: constant
+    mean: 2000.0
+    stddev: null
+    quantiles: {}
+    low: null
+    high: null
+    ln_mu: null
+    ln_sigma: null
+    zipf_s: null
+    zipf_clip: null
+    modes: null
+    samples_uri: null
+    units: tokens
+    observed_max: 4000.0
+  output_tokens:
+    family: constant
+    mean: 600.0
+    stddev: null
+    quantiles: {}
+    low: null
+    high: null
+    ln_mu: null
+    ln_sigma: null
+    zipf_s: null
+    zipf_clip: null
+    modes: null
+    samples_uri: null
+    units: tokens
+    observed_max: 1500.0
+  shared_prefix_length: 0
+  random_prefix_length: 0
+  system_prompt_length: 0
+  prefix_cache_hit_ratio: null
+turns: null
+snowball: null
+slo:
+  ttft_ms: null
+  e2e_ms: null
+  itl_ms: null
+  tpot_ms: null
+  throughput_req_per_s: null
+  throughput_tok_per_s: null
+anomalies:
+  burst: false
+  snowball: false
+  output_long_tail: false
+  prefix_cache_breaking: false
+  notes: []
+reproduction:
+  synthesis_supported: true
+  replay_supported: true
+  replay_artifact:
+    uri: hf://princeton-nlp/SWE-bench_Verified
+    format: jsonl
+    schema_version: trace/v1
+    request_count: 500
+    captured_from: '2025-01-01T00:00:00Z'
+    captured_to: '2025-01-01T01:00:00Z'
+    fields:
+    - problem_statement
+    - patch
+    - repo
+  preferred: replay
+execution_hint:
+  preferred_mode: open_loop
+  concurrency_hint: null
+  target_rate: 0.5
+  duration_sec: 600.0
+  rationale: single-turn → open_loop preserves arrival timing
+quality:
+  sample_size: 500
+  time_coverage_sec: 3600.0
+  missing_fields: []
+  fidelity_grade: B
+  notes:
+  - SLO partially observed
+extensions: {}

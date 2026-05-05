@@ -33,6 +33,14 @@ class RequestRow(BaseModel):
     model: str | None = None
     route: str | None = None
 
+    # multi-tenant / session segmentation (W5; optional)
+    tenant: str | None = None
+    session_id: str | None = None
+
+    # OTel context (W5; optional)
+    trace_id: str | None = None
+    span_id: str | None = None
+
 
 class MetricRow(BaseModel):
     """metrics_ts 테이블과 1:1. labels는 JSON 문자열로 직렬화."""

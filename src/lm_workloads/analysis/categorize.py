@@ -42,7 +42,8 @@ class HybridCategorizer(Categorizer):
         registry: CatalogRegistry | None = None,
         *,
         window: str = "1min",
-        group_by: tuple[str, ...] = ("model", "source_endpoint"),
+        # tenant/route는 컬럼이 있을 때만 group_by에 자동 포함 (W5)
+        group_by: tuple[str, ...] = ("model", "tenant", "route"),
         min_window_samples: int = 3,
         match_threshold: float = 0.7,
         burst_params: BurstParams | None = None,
