@@ -114,6 +114,9 @@ class LabeledCategorizer(Categorizer):
         out_samples = tuple(group["output_tokens"].dropna().astype(float).tolist()) \
             if "output_tokens" in group else ()
 
+        # W5: token-level prefix cache hit ratio
+        prefix_hit = _prefix_hit_ratio(group)
+
         burst_windows = tuple(detect_bursts_from_df(group, params=self.burst_params))
         snowball_hits = detect_snowball(group, params=self.snowball_params)
         n_conv = (
@@ -155,7 +158,20 @@ class LabeledCategorizer(Categorizer):
             sample_size=n,
             time_coverage_sec=float(time_cov),
             missing_fields=_missing_fields(group),
+            prefix_cache_hit_ratio=prefix_hit,
         )
+
+
+def _prefix_hit_ratio(df: pd.DataFrame) -> float | None:
+    """token-level hit ratio = sum(cached_tokens) / sum(input_tokens). 자료 부족 시 None."""
+    if "cached_tokens" not in df or "input_tokens" not in df:
+        return None
+    in_total = df["input_tokens"].dropna().astype(float).sum()
+    cached_total = df["cached_tokens"].dropna().astype(float).sum()
+    if in_total <= 0:
+        return None
+    ratio = cached_total / in_total
+    return float(min(max(ratio, 0.0), 1.0))
 
 
 def _quantiles(df: pd.DataFrame, col: str) -> tuple[float, float]:

@@ -66,3 +66,6 @@ class WorkloadCluster:
     time_coverage_sec: float = 0.0
     # P0: 운영 데이터에서 결측이었던 컬럼 (예: ['ttft_ms'] — 이 spec의 SLO.ttft 신뢰도 떨어짐)
     missing_fields: tuple[str, ...] = ()
+
+    # W5: token-level prefix cache hit ratio = sum(cached_tokens) / sum(input_tokens)
+    prefix_cache_hit_ratio: float | None = None

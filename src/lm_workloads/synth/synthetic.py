@@ -108,7 +108,11 @@ class SyntheticGenerator(WorkloadGenerator):
             out_mean = max(cluster.output_tokens_p50, 1.0)
             out_stddev = max(cluster.output_tokens_p90 - cluster.output_tokens_p50, 1.0)
             output_dist = DistSpec(family="normal", mean=out_mean, stddev=out_stddev)
-        payload = PayloadDistributions(input_tokens=input_dist, output_tokens=output_dist)
+        payload = PayloadDistributions(
+            input_tokens=input_dist,
+            output_tokens=output_dist,
+            prefix_cache_hit_ratio=cluster.prefix_cache_hit_ratio,
+        )
 
         # 4. multi-turn (turn_count + inter_turn_delay)
         turns = None

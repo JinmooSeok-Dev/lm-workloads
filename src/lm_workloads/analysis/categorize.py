@@ -114,6 +114,9 @@ class HybridCategorizer(Categorizer):
         )
         total_n = int(df_requests.shape[0])
 
+        # W5: 토큰 단위 prefix cache hit ratio (전체 데이터셋 기준)
+        prefix_hit = _prefix_hit_ratio(df_requests)
+
         # WorkloadCluster로 변환
         clusters: list[WorkloadCluster] = []
         wf_indexed = wf.set_index("window_id")
@@ -143,6 +146,7 @@ class HybridCategorizer(Categorizer):
                     sample_size=int(row.get("request_count", 0)),
                     time_coverage_sec=float(time_cov),
                     missing_fields=missing,
+                    prefix_cache_hit_ratio=prefix_hit,
                 )
             )
 
@@ -181,6 +185,7 @@ class HybridCategorizer(Categorizer):
                     sample_size=total_n,
                     time_coverage_sec=float(time_cov),
                     missing_fields=missing,
+                    prefix_cache_hit_ratio=prefix_hit,
                 ))
 
         return clusters
@@ -207,6 +212,7 @@ def _row_to_cluster(
     sample_size: int = 0,
     time_coverage_sec: float = 0.0,
     missing_fields: tuple[str, ...] = (),
+    prefix_cache_hit_ratio: float | None = None,
 ) -> WorkloadCluster:
     return WorkloadCluster(
         cluster_id=f"{window_id}::{case_id or 'unmatched'}",
@@ -240,7 +246,20 @@ def _row_to_cluster(
         sample_size=sample_size,
         time_coverage_sec=time_coverage_sec,
         missing_fields=missing_fields,
+        prefix_cache_hit_ratio=prefix_cache_hit_ratio,
     )
+
+
+def _prefix_hit_ratio(df: pd.DataFrame) -> float | None:
+    """token-level hit ratio = sum(cached_tokens) / sum(input_tokens). 자료 부족 시 None."""
+    if "cached_tokens" not in df or "input_tokens" not in df:
+        return None
+    in_total = df["input_tokens"].dropna().astype(float).sum()
+    cached_total = df["cached_tokens"].dropna().astype(float).sum()
+    if in_total <= 0:
+        return None
+    ratio = cached_total / in_total
+    return float(min(max(ratio, 0.0), 1.0))
 
 
 def _samples_or_empty(df: pd.DataFrame, col: str) -> tuple[float, ...]:
