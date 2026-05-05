@@ -1,13 +1,12 @@
-"""Exporter 단위 테스트 — 대표 WorkloadSpec → lmtune/aiperf 변환."""
+"""Exporter 단위 테스트 — native YAML round-trip."""
 
 from __future__ import annotations
 
 from datetime import datetime, timezone
 
-import pytest
 import yaml
 
-from lm_workloads.export import AiperfArgsExporter, LmtuneProfileExporter
+from lm_workloads.export import NativeYamlExporter
 from lm_workloads.spec.workload_spec import (
     ArrivalSpec,
     Classification,
@@ -58,47 +57,25 @@ def _basic_spec(*, multi_turn: bool = False) -> WorkloadSpec:
     )
 
 
-def test_lmtune_export_concurrency():
-    res = LmtuneProfileExporter().export(_basic_spec())
-    profile = yaml.safe_load(res.text)
-    assert profile["apiVersion"] == "lmtune/v1alpha1"
-    assert profile["mode"] == "concurrency"
-    assert profile["runner"] == "aiperf"
-    assert profile["workload"]["synthetic_input_tokens_mean"] == 512
-
-
-def test_lmtune_export_user_centric():
-    res = LmtuneProfileExporter().export(_basic_spec(multi_turn=True))
-    profile = yaml.safe_load(res.text)
-    assert profile["mode"] == "user_centric"
-    assert profile["workload"]["conversation_turn_mean"] == 5
-
-
-def test_aiperf_export_concurrency():
-    res = AiperfArgsExporter(base_url="http://localhost:8000").export(_basic_spec())
-    args = res.payload
-    assert "aiperf" in args
-    assert "--concurrency" in args
-    assert "--synthetic-input-tokens-mean" in args
-    # mean=512가 다음 토큰에 들어가야
-    idx = args.index("--synthetic-input-tokens-mean")
-    assert args[idx + 1] == "512"
-
-
-def test_aiperf_export_user_centric():
-    res = AiperfArgsExporter().export(_basic_spec(multi_turn=True))
-    args = res.payload
-    assert "--conversation-turn-mean" in args
-    assert "--user-centric-rate" in args
-
-
-def test_aiperf_rejects_replay():
+def test_native_export_round_trip() -> None:
     spec = _basic_spec()
-    spec = spec.model_copy(update={
-        "traffic": TrafficPattern(
-            qps=StatSummary(mean=5.0),
-            arrival=ArrivalSpec(kind="replay", replay_artifact_uri="file:///tmp/x.parquet"),
-        )
-    })
-    with pytest.raises(NotImplementedError):
-        AiperfArgsExporter().export(spec)
+    res = NativeYamlExporter().export(spec)
+    parsed = yaml.safe_load(res.text)
+    assert parsed["apiVersion"] == "workloads/v1alpha1"
+    assert parsed["meta"]["id"] == "test-spec"
+    assert parsed["classification"]["category"] == "chat"
+    assert parsed["traffic"]["arrival"]["kind"] == "poisson"
+    assert parsed["payload"]["input_tokens"]["mean"] == 512.0
+
+    # YAML → WorkloadSpec 재구성도 가능해야 한다
+    rebuilt = WorkloadSpec.model_validate(parsed)
+    assert rebuilt.meta.id == spec.meta.id
+    assert rebuilt.payload.input_tokens.mean == spec.payload.input_tokens.mean
+
+
+def test_native_export_multi_turn_includes_turns() -> None:
+    spec = _basic_spec(multi_turn=True)
+    res = NativeYamlExporter().export(spec)
+    parsed = yaml.safe_load(res.text)
+    assert parsed["turns"] is not None
+    assert parsed["turns"]["turn_count"]["mean"] == 5.0

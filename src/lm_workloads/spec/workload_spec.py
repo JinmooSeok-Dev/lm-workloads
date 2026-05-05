@@ -4,7 +4,8 @@ apiVersion: workloads/v1alpha1.
 
 설계 원칙:
 - 풍부한 표현(분포 family, 다중 quantile, replay artifact, anomaly flag, role)을 손실 없이 보존.
-- lmtune ProfileSpec은 export 시 변환 대상 — 손실되는 정보는 ConversionWarning으로 보고.
+- 본 spec은 본 프로젝트의 정본 출력. 외부 도구/소비 프로젝트가 자기 포맷으로
+  변환해 사용하든 그 책임은 소비 측에 있다.
 """
 
 from __future__ import annotations

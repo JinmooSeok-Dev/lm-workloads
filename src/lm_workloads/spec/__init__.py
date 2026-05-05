@@ -1,5 +1,4 @@
 from .catalog import (
-    AiperfMode,
     ArrivalKind,
     CaseSource,
     CatalogRegistry,
@@ -37,7 +36,6 @@ from .workload_spec import (
 )
 
 __all__ = [
-    "AiperfMode",
     "AnomalyFlags",
     "ArrivalKind",
     "ArrivalSpec",

@@ -1,8 +1,4 @@
-"""정규화된 요청 row — DuckDB requests 테이블과 1:1.
-
-컬럼명은 lmtune `src/lmtune/storage/schema.sql`의 requests 테이블과 의도적으로 일치한다.
-두 DB의 cross-query/통합 비용을 0으로 만들기 위함.
-"""
+"""정규화된 요청/메트릭 row — DuckDB 테이블과 1:1."""
 
 from __future__ import annotations
 

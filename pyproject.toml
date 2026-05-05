@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "lm-workloads"
 version = "0.0.1"
-description = "LLM serving workload extractor — ingest production traffic, classify patterns, emit reproducible WorkloadSpec / lmtune ProfileSpec / aiperf args."
+description = "LLM serving workload extractor — ingest production traffic, classify patterns, emit reproducible WorkloadSpec (workloads/v1alpha1)."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
@@ -45,9 +45,6 @@ llm-d-epp      = "lm_workloads.ingestion.llmd_epp_prometheus:LlmdEppPrometheusAd
 
 [project.entry-points."lm_workloads.exporters"]
 native       = "lm_workloads.export.native_yaml:NativeYamlExporter"
-lmtune       = "lm_workloads.export.lmtune_profile:LmtuneProfileExporter"
-aiperf       = "lm_workloads.export.aiperf_args:AiperfArgsExporter"
-guidellm     = "lm_workloads.export.guidellm_args:GuidellmArgsExporter"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/lm_workloads"]

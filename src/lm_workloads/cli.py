@@ -27,15 +27,13 @@ def cli() -> None:
 @click.option("--input", "input_path", required=True, type=click.Path(exists=True, dir_okay=False))
 @click.option("--store", "store_path", default="data/db/workloads.duckdb", show_default=True)
 @click.option("--out", "out_dir", default="out", show_default=True)
-@click.option("--format", "formats", multiple=True, default=("native", "lmtune", "aiperf"), show_default=True)
-@click.option("--aiperf-url", default="http://localhost:8000", show_default=True)
+@click.option("--format", "formats", multiple=True, default=("native",), show_default=True)
 def cmd_run_cycle(
     source: str,
     input_path: str,
     store_path: str,
     out_dir: str,
     formats: tuple[str, ...],
-    aiperf_url: str,
 ) -> None:
     """수집 → 분류 → spec 생성 → export. Idempotent."""
     result = run_cycle(
@@ -44,7 +42,6 @@ def cmd_run_cycle(
         store_path=store_path,
         out_dir=out_dir,
         formats=formats,
-        aiperf_base_url=aiperf_url,
     )
     click.echo(f"ingested:  {result.request_count} request rows")
     click.echo(f"clusters:  {result.cluster_count}")

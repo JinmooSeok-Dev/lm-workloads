@@ -1,4 +1,4 @@
--- DuckDB DDL — lmtune requests 테이블과 컬럼명 일치
+-- DuckDB DDL — 정규화된 요청/메트릭 저장
 CREATE TABLE IF NOT EXISTS requests (
   source            VARCHAR NOT NULL,
   req_id            VARCHAR NOT NULL,

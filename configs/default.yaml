@@ -17,6 +17,4 @@ discovery:
   min_samples: 10
 
 export:
-  default_formats: [native, lmtune, aiperf]
-  aiperf_base_url: "http://localhost:8000"
-  slo_safety_margin: 1.2
+  default_formats: [native]

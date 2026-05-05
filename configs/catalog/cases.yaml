@@ -7,12 +7,7 @@
 #   - discovered : data/discovered/cases.jsonl. 비지도 클러스터링이 자동 발견.
 # discovered → 사람 검토 → curated 로 promote (workloads catalog promote 명령).
 #
-# 각 케이스의 'aiperf_runnable' 필드:
-#   true  → 정보 손실은 있어도 aiperf로 충분히 가까운 워크로드 재현 가능.
-#   false → diurnal/burst/replay 등 — aiperf 미지원, lmtune raw_openai 또는 후속 도구 필요.
-# 'aiperf_mode' 는 multi_turn 여부에 따라 결정되며 명시적 표기로 둔다.
-#
-# Schema: src/lm_workloads/spec/catalog.py — CatalogFile / WorkloadCase
+# Schema: src/lm_workloads/spec/catalog.py — WorkloadCase
 
 apiVersion: workloads/catalog/v1alpha1
 
@@ -44,7 +39,6 @@ cases:
     output_tokens: {typical_min: 100,  typical_max: 1200,  p90_hint: 600}
     typical_role: solo
     arrival_hint: poisson
-    lmtune_case_id: 2-A
     tags: [multi-turn, ide, chat]
     source: curated
 
@@ -60,7 +54,6 @@ cases:
     output_tokens: {typical_min: 150,  typical_max: 800,   p90_hint: 400}
     typical_role: planner
     arrival_hint: constant
-    lmtune_case_id: 3-A
     tags: [multi-turn, agent, snowball, tool-use]
     source: curated
 
@@ -76,7 +69,6 @@ cases:
     output_tokens: {typical_min: 300,  typical_max: 2500,  p90_hint: 1500}
     typical_role: solo
     arrival_hint: poisson
-    lmtune_case_id: 2-B
     tags: [multi-turn, code-edit]
     source: curated
 
@@ -92,7 +84,6 @@ cases:
     output_tokens: {typical_min: 200,  typical_max: 1500,  p90_hint: 800}
     typical_role: reasoner
     arrival_hint: poisson
-    lmtune_case_id: 2-C
     tags: [multi-turn, code-review]
     source: curated
 
@@ -108,7 +99,6 @@ cases:
     output_tokens: {typical_min: 300,  typical_max: 2000,  p90_hint: 1200}
     typical_role: solo
     arrival_hint: poisson
-    lmtune_case_id: 3-C
     tags: [multi-turn, code-test]
     source: curated
 
@@ -124,7 +114,6 @@ cases:
     output_tokens: {typical_min: 10,   typical_max: 100,   p90_hint: 50}
     typical_role: solo
     arrival_hint: constant
-    lmtune_case_id: 1-A
     tags: [single-turn, ttft-sensitive, high-qps]
     source: curated
 
@@ -139,7 +128,6 @@ cases:
     output_tokens: {typical_min: 20,   typical_max: 200,   p90_hint: 100}
     typical_role: solo
     arrival_hint: constant
-    lmtune_case_id: 1-A
     tags: [single-turn, ttft-sensitive, fim]
     source: curated
 
@@ -154,7 +142,6 @@ cases:
     output_tokens: {typical_min: 50,   typical_max: 500,   p90_hint: 300}
     typical_role: solo
     arrival_hint: poisson
-    lmtune_case_id: 1-B
     tags: [single-turn, chat]
     source: curated
 
@@ -169,7 +156,6 @@ cases:
     output_tokens: {typical_min: 50,   typical_max: 400,   p90_hint: 200}
     typical_role: solo
     arrival_hint: poisson
-    lmtune_case_id: 2-F
     tags: [single-turn, code-meta]
     source: curated
 
@@ -184,7 +170,6 @@ cases:
     output_tokens: {typical_min: 2000, typical_max: 16000, p90_hint: 8000}
     typical_role: reasoner
     arrival_hint: poisson
-    lmtune_case_id: 1-E
     tags: [single-turn, thinking, long-output]
     source: curated
 
@@ -332,7 +317,6 @@ cases:
     output_tokens: {typical_min: 200,  typical_max: 1500,  p90_hint: 800}
     typical_role: reasoner
     arrival_hint: poisson
-    lmtune_case_id: 3-B
     tags: [multi-turn, rag, code]
     source: curated
 
@@ -349,7 +333,6 @@ cases:
     output_tokens: {typical_min: 200,  typical_max: 2000,  p90_hint: 800}
     typical_role: planner
     arrival_hint: constant
-    lmtune_case_id: 3-D
     tags: [multi-turn, multi-agent, snowball]
     source: curated
 
@@ -481,7 +464,6 @@ cases:
     output_tokens: {typical_min: 200,  typical_max: 2000,  p90_hint: 800}
     typical_role: solo
     arrival_hint: constant
-    lmtune_case_id: 3-F
     tags: [single-turn, batch, throughput-sensitive]
     source: curated
 
@@ -496,7 +478,6 @@ cases:
     output_tokens: {typical_min: 100,  typical_max: 1000,  p90_hint: 400}
     typical_role: verifier
     arrival_hint: constant
-    lmtune_case_id: 3-E
     tags: [single-turn, batch, scan]
     source: curated
 
@@ -543,16 +524,3 @@ cases:
     arrival_hint: poisson
     tags: [single-turn, tool-use, function-call]
     source: curated
-
-# 거친 (category, stage) 폴백 매핑.
-# 분류기가 case_id를 결정할 수 없을 때 lmtune Stage 가이드 ID로 매핑하기 위함.
-lmtune_case_hint:
-  - {category: autocomplete, stage: 1, lmtune_id: "1-A"}
-  - {category: chat,         stage: 1, lmtune_id: "1-B"}
-  - {category: chat,         stage: 2, lmtune_id: "2-A"}
-  - {category: agent,        stage: 3, lmtune_id: "3-A"}
-  - {category: rag,          stage: 3, lmtune_id: "3-B"}
-  - {category: batch,        stage: 3, lmtune_id: "3-F"}
-  - {category: reasoning,    stage: 3, lmtune_id: "1-E"}
-  - {category: tool_use,     stage: 2, lmtune_id: "2-A"}
-  - {category: embedding,    stage: 1, lmtune_id: "1-A"}

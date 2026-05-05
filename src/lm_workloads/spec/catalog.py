@@ -10,14 +10,8 @@
   - 사람이 discovered → curated 로 promote (workloads catalog promote)
 
 본 모듈은 YAML/JSONL을 읽어 ``CatalogRegistry``를 구성하고, 런타임에 케이스를
-추가/수정/제거하는 API를 노출한다. 분류기/exporter 는 ``CatalogRegistry``를
-참조해 라벨을 결정한다.
-
-aiperf 호환성은 multi_turn과 arrival_hint에서 derived(YAML에서 explicit override 가능):
-  - multi_turn=True   → aiperf_mode=user_centric
-  - multi_turn=False  → aiperf_mode=concurrency
-  - arrival_hint ∈ {diurnal, replay} → aiperf_runnable=False (raw_openai 필요)
-  - 그 외                                   → aiperf_runnable=True
+추가/수정/제거하는 API를 노출한다. 분류기는 ``CatalogRegistry``를 참조해
+라벨을 결정한다.
 """
 
 from __future__ import annotations
@@ -79,7 +73,6 @@ ArrivalKind = Literal[
 WorkloadGroup = str  # YAML에서 그룹 추가가 자유롭도록 str로 둔다.
 
 CaseSource = Literal["curated", "discovered"]
-AiperfMode = Literal["concurrency", "user_centric"]
 
 
 # ────────────────────────────────────────────────────────────────────────────
@@ -109,14 +102,10 @@ class WorkloadCase:
     typical_turns: tuple[int, int] | None = None
     typical_role: Role = "solo"
     arrival_hint: ArrivalKind = "poisson"
-    lmtune_case_id: str | None = None
     tags: tuple[str, ...] = ()
     source: CaseSource = "curated"
     confidence: float = 1.0
     discovered_run_id: str | None = None
-    # aiperf 호환 (derived; YAML에서 explicit override 가능)
-    aiperf_runnable: bool = True
-    aiperf_mode: AiperfMode = "concurrency"
 
 
 @dataclass
@@ -125,7 +114,6 @@ class CatalogRegistry:
 
     groups: dict[WorkloadGroup, str] = field(default_factory=dict)
     cases: dict[str, WorkloadCase] = field(default_factory=dict)
-    lmtune_case_hint: dict[tuple[Category, Stage], str] = field(default_factory=dict)
 
     # ─── 조회 ─────────────────────────────────────────────────────────────
     def find(self, case_id: str) -> WorkloadCase | None:
@@ -182,16 +170,9 @@ _DEFAULT_DISCOVERED_JSONL = (
 )
 
 
-def _derive_aiperf(arrival_hint: str, multi_turn: bool) -> tuple[bool, AiperfMode]:
-    runnable = arrival_hint not in {"diurnal", "replay"}
-    mode: AiperfMode = "user_centric" if multi_turn else "concurrency"
-    return runnable, mode
-
-
 def _parse_case_dict(d: dict, *, default_source: CaseSource) -> WorkloadCase:
     arrival_hint = d.get("arrival_hint", "poisson")
     multi_turn = bool(d.get("multi_turn", False))
-    derived_runnable, derived_mode = _derive_aiperf(arrival_hint, multi_turn)
 
     typical_turns = d.get("typical_turns")
     if typical_turns is not None:
@@ -210,13 +191,10 @@ def _parse_case_dict(d: dict, *, default_source: CaseSource) -> WorkloadCase:
         output_tokens=TokenRange(**d["output_tokens"]),
         typical_role=d.get("typical_role", "solo"),
         arrival_hint=arrival_hint,
-        lmtune_case_id=d.get("lmtune_case_id"),
         tags=tuple(d.get("tags", ())),
         source=d.get("source", default_source),
         confidence=float(d.get("confidence", 1.0)),
         discovered_run_id=d.get("discovered_run_id"),
-        aiperf_runnable=bool(d.get("aiperf_runnable", derived_runnable)),
-        aiperf_mode=d.get("aiperf_mode", derived_mode),
     )
 
 
@@ -247,11 +225,6 @@ def load_catalog(
         reg.groups = dict(data.get("groups", {}))
         for case_d in data.get("cases", []):
             reg.register(_parse_case_dict(case_d, default_source="curated"))
-        # lmtune_case_hint: list of dict로 표기 (YAML mapping key는 hashable이어야 하므로)
-        for entry in data.get("lmtune_case_hint", []) or []:
-            cat = entry["category"]
-            stg = int(entry["stage"])
-            reg.lmtune_case_hint[(cat, stg)] = entry["lmtune_id"]
 
     if discovered_jsonl.exists():
         with discovered_jsonl.open("r", encoding="utf-8") as f:
@@ -294,13 +267,10 @@ def append_discovered_case(
         },
         "typical_role": case.typical_role,
         "arrival_hint": case.arrival_hint,
-        "lmtune_case_id": case.lmtune_case_id,
         "tags": list(case.tags),
         "source": "discovered",
         "confidence": case.confidence,
         "discovered_run_id": case.discovered_run_id,
-        "aiperf_runnable": case.aiperf_runnable,
-        "aiperf_mode": case.aiperf_mode,
     }
     with discovered_jsonl.open("a", encoding="utf-8") as f:
         f.write(json.dumps(payload, ensure_ascii=False) + "\n")

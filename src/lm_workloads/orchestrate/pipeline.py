@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
 from typing import Iterable
 
@@ -35,13 +34,12 @@ def run_cycle(
     input_path: str | Path,
     store_path: str | Path,
     out_dir: str | Path,
-    formats: Iterable[str] = ("native", "lmtune", "aiperf"),
+    formats: Iterable[str] = ("native",),
     endpoint: SourceEndpoint | None = None,
     adapter: IngestionAdapter | None = None,
     store: WorkloadStore | None = None,
     categorizer: Categorizer | None = None,
     generator: WorkloadGenerator | None = None,
-    aiperf_base_url: str = "http://localhost:8000",
 ) -> CycleResult:
     """Idempotent 1회 사이클 실행.
 
@@ -86,24 +84,12 @@ def run_cycle(
     for fmt in formats:
         fmt_dir = out_dir / fmt
         fmt_dir.mkdir(exist_ok=True)
-        if fmt == "aiperf":
-            exporter: SpecExporter = get_exporter(fmt, base_url=aiperf_base_url)
-        else:
-            exporter = get_exporter(fmt)
+        exporter: SpecExporter = get_exporter(fmt)
         for spec in specs:
-            try:
-                result = exporter.export(spec)
-            except NotImplementedError as e:
-                # guidellm 같은 placeholder
-                fmt_dir.joinpath(f"{spec.meta.id}.skip.txt").write_text(str(e))
-                continue
-            ext = "yaml" if fmt in {"native", "lmtune"} else "args"
-            path = fmt_dir / f"{spec.meta.id}.{ext}"
+            result = exporter.export(spec)
+            path = fmt_dir / f"{spec.meta.id}.yaml"
             path.write_text(result.text, encoding="utf-8")
             export_paths.append(path)
-            if result.warnings:
-                warn_path = fmt_dir / f"{spec.meta.id}.warnings.json"
-                _write_warnings(warn_path, result.warnings)
 
     store.close()
     return CycleResult(
@@ -113,16 +99,3 @@ def run_cycle(
         specs=specs,
         export_paths=export_paths,
     )
-
-
-def _write_warnings(path: Path, warnings) -> None:
-    import json
-    payload = [
-        {"field": w.field, "reason": w.reason, "preserved_in": w.preserved_in}
-        for w in warnings
-    ]
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2))
-
-
-def _utc(dt: datetime) -> datetime:
-    return dt

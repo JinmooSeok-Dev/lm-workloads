@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
 from lm_workloads.spec.catalog import (
     TokenRange,
     WorkloadCase,
@@ -21,15 +18,6 @@ def test_load_curated_yaml():
     assert len(reg.multi_turn()) >= 5
 
 
-def test_aiperf_derived_fields():
-    reg = load_catalog()
-    for c in reg.all():
-        if c.multi_turn:
-            assert c.aiperf_mode == "user_centric"
-        else:
-            assert c.aiperf_mode == "concurrency"
-
-
 def test_register_discovered(tmp_path):
     discovered = tmp_path / "cases.jsonl"
     cases_yaml = tmp_path / "cases.yaml"
@@ -37,7 +25,6 @@ def test_register_discovered(tmp_path):
         "apiVersion: workloads/catalog/v1alpha1\n"
         "groups: {test: 'test'}\n"
         "cases: []\n"
-        "lmtune_case_hint: []\n"
     )
     case = WorkloadCase(
         id="discovered.test.cluster-01",

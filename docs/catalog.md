@@ -21,8 +21,8 @@
 
 ## 멀티턴 케이스 (사용자 강조)
 
-`multi_turn=True`인 케이스는 lmtune `mode=user_centric`으로 변환된다. Token snowball
-패턴(turn별 input 토큰 선형 증가)이 자주 동반된다.
+`multi_turn=True`인 케이스는 turn별 분포(turn_count, inter_turn_delay)가 spec에
+포함된다. Token snowball 패턴(turn별 input 토큰 선형 증가)이 자주 동반된다.
 
 | Case ID | Group | Turns | Input p90 | Output p90 | Role | 비고 |
 |---|---|---|---|---|---|---|
@@ -66,15 +66,10 @@
 | `embedding.semantic-search` | embedding | 1 | 80 | 0 | 검색 query 임베딩 |
 | `tool-use.single-function-call` | tool-use | 2 | 1000 | 200 | 단발 함수 호출 |
 
-## lmtune 17 케이스와의 매핑
-
-`workloads/_데이터셋_가이드_v3.md`의 케이스 ID는 `WorkloadCase.lmtune_case_id`에 보존된다.
-없는 매핑은 `LMTUNE_CASE_HINT[(category, stage)]`로 폴백한다.
-
 ## 추가 정책
 
 - 새 워크로드를 카탈로그에 추가할 때는 multi_turn 여부를 가장 먼저 확정한다 — 이 한 필드가
-  exporter의 `mode` 결정과 변환 손실 추정을 좌우한다.
+  spec의 turn 분포 표현과 분류 매칭에 결정적이다.
 - 기존 케이스의 `typical_turns`/`input_tokens`/`output_tokens` 범위는 운영 데이터 분포가
   변화하면 보정한다. 분류 룰은 `configs/thresholds/stage_rules.yaml` 외부 파일로 분리해
   둔다 — 코드 수정 없이 운영 중 보정 가능하게 하기 위함.

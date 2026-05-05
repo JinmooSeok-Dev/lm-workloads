@@ -14,4 +14,4 @@ class NativeYamlExporter(SpecExporter):
     def export(self, spec: WorkloadSpec) -> ExportResult:
         payload = spec.model_dump(mode="json")
         text = yaml.safe_dump(payload, allow_unicode=True, sort_keys=False)
-        return ExportResult(text=text, payload=payload, warnings=[])
+        return ExportResult(text=text, payload=payload)
