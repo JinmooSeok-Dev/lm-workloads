@@ -94,9 +94,13 @@ def fit_to_dist_spec(
     *,
     units: Literal["tokens", "ms", "bytes", "count"] = "tokens",
 ) -> DistSpec:
-    """fit 결과를 그대로 DistSpec으로 변환."""
-    fit = fit_distribution(samples, units=units)
+    """fit 결과를 그대로 DistSpec으로 변환 (observed_max 포함)."""
+    arr = np.asarray(list(samples), dtype=float)
+    arr = arr[np.isfinite(arr)]
+    fit = fit_distribution(arr, units=units)
     quantiles = fit.quantiles or {}
+    obs_max = float(arr.max()) if arr.size > 0 else None
+
     if fit.family == "lognormal":
         return DistSpec(
             family="lognormal",
@@ -105,14 +109,19 @@ def fit_to_dist_spec(
             ln_mu=fit.ln_mu,
             ln_sigma=fit.ln_sigma,
             quantiles=quantiles,
+            observed_max=obs_max,
             units=units,
         )
     if fit.family == "constant":
-        return DistSpec(family="constant", mean=fit.mean, stddev=0.0, quantiles=quantiles, units=units)
+        return DistSpec(
+            family="constant", mean=fit.mean, stddev=0.0,
+            quantiles=quantiles, observed_max=obs_max, units=units,
+        )
     return DistSpec(
         family="normal",
         mean=fit.mean,
         stddev=max(fit.stddev, 1.0),
         quantiles=quantiles,
+        observed_max=obs_max,
         units=units,
     )

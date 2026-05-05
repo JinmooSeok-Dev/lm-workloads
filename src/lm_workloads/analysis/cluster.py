@@ -57,3 +57,12 @@ class WorkloadCluster:
     e2e_ms_samples: tuple[float, ...] = ()
     itl_ms_samples: tuple[float, ...] = ()
     tpot_ms_samples: tuple[float, ...] = ()
+
+    # P0: status 카운트 (success/error/timeout/cancelled/unknown)
+    status_counts: dict[str, int] = field(default_factory=dict)
+    # P0: 분석 대상 raw 행 수 (윈도우 매칭 시 윈도우 내 / discovered 시 전체)
+    sample_size: int = 0
+    # P0: 데이터셋의 시간 커버리지 (sec). 클러스터 단위가 아니라 전체 분석 윈도우.
+    time_coverage_sec: float = 0.0
+    # P0: 운영 데이터에서 결측이었던 컬럼 (예: ['ttft_ms'] — 이 spec의 SLO.ttft 신뢰도 떨어짐)
+    missing_fields: tuple[str, ...] = ()

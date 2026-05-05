@@ -28,6 +28,8 @@ class StatSummary(BaseModel):
     p99: float | None = None
     p999: float | None = None
     max: float | None = None
+    # 실측 상한 — 합성기가 이 값을 초과하지 않도록 가이드 (P0)
+    observed_max: float | None = None
 
     @model_validator(mode="after")
     def _quantile_monotone(self) -> StatSummary:
@@ -94,6 +96,8 @@ class DistSpec(BaseModel):
     modes: list[tuple[float, float]] | None = None
     samples_uri: str | None = None
     units: Literal["tokens", "ms", "bytes", "count"] = "tokens"
+    # 실측 상한 — 합성기가 분포에서 sample 시 이 값으로 clip 권장 (P0)
+    observed_max: float | None = None
 
     @model_validator(mode="after")
     def _family_required(self) -> DistSpec:
@@ -118,6 +122,22 @@ class BurstWindow(BaseModel):
     label: str | None = None
 
 
+class StatusBreakdown(BaseModel):
+    """status별 요청 수 — 비율은 합 = total (P0)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    success: int = 0
+    error: int = 0
+    timeout: int = 0
+    cancelled: int = 0
+    unknown: int = 0
+
+    @property
+    def total(self) -> int:
+        return self.success + self.error + self.timeout + self.cancelled + self.unknown
+
+
 class TrafficPattern(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -125,6 +145,9 @@ class TrafficPattern(BaseModel):
     concurrency: StatSummary | None = None
     arrival: ArrivalSpec
     burst_windows: list[BurstWindow] = Field(default_factory=list)
+    # P0: 에러/타임아웃 비율 — SLO assertion에서 fail_ratio 임계값 결정에 필수
+    error_rate: float | None = Field(default=None, ge=0.0, le=1.0)
+    status_breakdown: StatusBreakdown | None = None
 
 
 class PayloadDistributions(BaseModel):
@@ -186,6 +209,48 @@ class TraceArtifact(BaseModel):
     captured_from: datetime
     captured_to: datetime
     fields: list[str] = Field(default_factory=list)
+
+
+class ExecutionHint(BaseModel):
+    """소비자(autotuning/벤치마크 합성기)에게 즉시 실행 가이드를 제공 (P0).
+
+    - preferred_mode: closed_loop(고정 동시성) vs open_loop(고정 도착률).
+      multi-turn/snowball 워크로드는 사용자 응답 대기 때문에 closed_loop가 자연스럽다.
+    - concurrency_hint: closed_loop 시 권장 동시성 (Little's Law 도출).
+    - target_rate: open_loop 시 권장 도착률.
+    - duration_sec: 추천 실험 길이.
+    - rationale: 이 모드를 선택한 이유 (자연어 1줄).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    preferred_mode: Literal["closed_loop", "open_loop"] = "open_loop"
+    concurrency_hint: int | None = Field(default=None, ge=1)
+    target_rate: float | None = Field(default=None, gt=0.0)
+    duration_sec: float = Field(default=600.0, gt=0.0)
+    rationale: str = ""
+
+
+class Quality(BaseModel):
+    """spec 자체의 신뢰도 메타 (P0).
+
+    소비자가 spec을 어디까지 신뢰할지 판단할 수 있게 정량 정보 제공.
+    - sample_size: 분석에 쓰인 요청 수
+    - time_coverage_sec: 분석 윈도우 총 길이
+    - missing_fields: 운영 데이터에서 누락된 필드 (예: ttft_ms 없음)
+    - fidelity_grade:
+        A = 모든 핵심 분포 fit + SLO 채워짐 + 충분한 샘플
+        B = 일부 누락이지만 사용 가능
+        C = 단일 분포 가정 + 작은 샘플, 실험적
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    sample_size: int = Field(ge=0)
+    time_coverage_sec: float = Field(ge=0.0)
+    missing_fields: list[str] = Field(default_factory=list)
+    fidelity_grade: Literal["A", "B", "C"] = "B"
+    notes: list[str] = Field(default_factory=list)
 
 
 class ReproductionMode(BaseModel):
@@ -264,6 +329,9 @@ class WorkloadSpec(BaseModel):
     slo: SLOObservation = Field(default_factory=SLOObservation)
     anomalies: AnomalyFlags = Field(default_factory=AnomalyFlags)
     reproduction: ReproductionMode = Field(default_factory=ReproductionMode)
+    # P0: 소비자가 즉시 실행할 수 있게 하는 보조 필드
+    execution_hint: ExecutionHint | None = None
+    quality: Quality | None = None
     extensions: dict[str, Any] = Field(default_factory=dict)
 
     @model_validator(mode="after")

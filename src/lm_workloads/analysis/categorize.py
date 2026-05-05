@@ -104,6 +104,15 @@ class HybridCategorizer(Categorizer):
         itl_samples = _samples_or_empty(df_requests, "itl_ms")
         tpot_samples = _compute_tpot(df_requests)
 
+        # P0: status 카운트 + 결측 필드 + 시간 커버리지
+        status_counts = _status_counts(df_requests)
+        missing = _missing_fields(df_requests)
+        time_cov = (
+            (df_requests["started_at"].max() - df_requests["started_at"].min()).total_seconds()
+            if "started_at" in df_requests and not df_requests.empty else 0.0
+        )
+        total_n = int(df_requests.shape[0])
+
         # WorkloadCluster로 변환
         clusters: list[WorkloadCluster] = []
         wf_indexed = wf.set_index("window_id")
@@ -129,6 +138,10 @@ class HybridCategorizer(Categorizer):
                     e2e_ms_samples=e2e_samples,
                     itl_ms_samples=itl_samples,
                     tpot_ms_samples=tpot_samples,
+                    status_counts=status_counts,
+                    sample_size=int(row.get("request_count", 0)),
+                    time_coverage_sec=float(time_cov),
+                    missing_fields=missing,
                 )
             )
 
@@ -163,6 +176,10 @@ class HybridCategorizer(Categorizer):
                     e2e_ms_samples=e2e_samples,
                     itl_ms_samples=itl_samples,
                     tpot_ms_samples=tpot_samples,
+                    status_counts=status_counts,
+                    sample_size=total_n,
+                    time_coverage_sec=float(time_cov),
+                    missing_fields=missing,
                 ))
 
         return clusters
@@ -185,6 +202,10 @@ def _row_to_cluster(
     e2e_ms_samples: tuple[float, ...] = (),
     itl_ms_samples: tuple[float, ...] = (),
     tpot_ms_samples: tuple[float, ...] = (),
+    status_counts: dict[str, int] | None = None,
+    sample_size: int = 0,
+    time_coverage_sec: float = 0.0,
+    missing_fields: tuple[str, ...] = (),
 ) -> WorkloadCluster:
     return WorkloadCluster(
         cluster_id=f"{window_id}::{case_id or 'unmatched'}",
@@ -214,6 +235,10 @@ def _row_to_cluster(
         e2e_ms_samples=e2e_ms_samples,
         itl_ms_samples=itl_ms_samples,
         tpot_ms_samples=tpot_ms_samples,
+        status_counts=dict(status_counts or {}),
+        sample_size=sample_size,
+        time_coverage_sec=time_coverage_sec,
+        missing_fields=missing_fields,
     )
 
 
@@ -222,6 +247,29 @@ def _samples_or_empty(df: pd.DataFrame, col: str) -> tuple[float, ...]:
         return ()
     s = df[col].dropna().astype(float)
     return tuple(s.tolist()) if not s.empty else ()
+
+
+_REQUIRED_FIELDS_FOR_FIDELITY = (
+    "input_tokens", "output_tokens", "ttft_ms", "e2e_ms", "conversation_id", "status"
+)
+
+
+def _status_counts(df: pd.DataFrame) -> dict[str, int]:
+    if "status" not in df.columns or df.empty:
+        return {}
+    counts = df["status"].fillna("unknown").value_counts().to_dict()
+    return {str(k): int(v) for k, v in counts.items()}
+
+
+def _missing_fields(df: pd.DataFrame) -> tuple[str, ...]:
+    """spec 신뢰도 평가용 — 필요한 핵심 컬럼이 비어있는지 점검."""
+    if df.empty:
+        return _REQUIRED_FIELDS_FOR_FIDELITY
+    missing: list[str] = []
+    for col in _REQUIRED_FIELDS_FOR_FIDELITY:
+        if col not in df.columns or df[col].dropna().empty:
+            missing.append(col)
+    return tuple(missing)
 
 
 def _compute_tpot(df: pd.DataFrame) -> tuple[float, ...]:

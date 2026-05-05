@@ -20,11 +20,14 @@ from ..spec.workload_spec import (
     AnomalyFlags,
     Classification,
     DistSpec,
+    ExecutionHint,
     PayloadDistributions,
+    Quality,
     SLOObservation,
     SourceEndpoint,
     SourceWindow,
     StatSummary,
+    StatusBreakdown,
     TrafficPattern,
     TurnDistribution,
     WorkloadMeta,
@@ -79,6 +82,7 @@ class SyntheticGenerator(WorkloadGenerator):
         )
         # qps_peak_ratio < 1.0 (윈도우 짧을 때) 가드 — quantile 단조성 보호
         peak_ratio = max(cluster.qps_peak_ratio, 1.0)
+        sb, error_rate = _status_breakdown_and_error_rate(cluster.status_counts)
         traffic = TrafficPattern(
             qps=StatSummary(
                 mean=cluster.qps_mean,
@@ -87,6 +91,8 @@ class SyntheticGenerator(WorkloadGenerator):
             ),
             arrival=arrival,
             burst_windows=list(cluster.burst_windows),
+            error_rate=error_rate,
+            status_breakdown=sb,
         )
 
         # 3. payload 분포 — raw 샘플이 있으면 KS-test로 family 자동 결정
@@ -154,6 +160,19 @@ class SyntheticGenerator(WorkloadGenerator):
 
         # snowball requires turns.turn_count.mean >= 2 (model validator)
         snowball_attached = snowball if (snowball is not None and turns is not None) else None
+
+        # P0: ExecutionHint — multi-turn/snowball은 closed_loop, 그 외는 open_loop
+        execution_hint = _make_execution_hint(
+            qps_mean=cluster.qps_mean,
+            ttft_p50_ms=slo.ttft_ms.p50 if slo.ttft_ms else None,
+            multi_turn=turns is not None,
+            snowball=snowball_attached is not None,
+            duration_sec=arrival.duration_sec or 600.0,
+        )
+
+        # P0: Quality
+        quality = _make_quality(cluster, slo)
+
         return WorkloadSpec(
             meta=meta,
             classification=Classification(
@@ -169,6 +188,8 @@ class SyntheticGenerator(WorkloadGenerator):
             snowball=snowball_attached,
             slo=slo,
             anomalies=anomalies,
+            execution_hint=execution_hint,
+            quality=quality,
         )
 
 
@@ -188,8 +209,99 @@ def _normalize_id(raw: str) -> str:
     return s or "auto-spec"
 
 
+def _status_breakdown_and_error_rate(
+    counts: dict[str, int],
+) -> tuple[StatusBreakdown | None, float | None]:
+    if not counts:
+        return None, None
+    sb = StatusBreakdown(
+        success=int(counts.get("success", 0)),
+        error=int(counts.get("error", 0)),
+        timeout=int(counts.get("timeout", 0)),
+        cancelled=int(counts.get("cancelled", 0)),
+        unknown=int(counts.get("unknown", 0)),
+    )
+    total = sb.total
+    if total <= 0:
+        return sb, None
+    fail = sb.error + sb.timeout
+    return sb, fail / total
+
+
+def _make_execution_hint(
+    *,
+    qps_mean: float,
+    ttft_p50_ms: float | None,
+    multi_turn: bool,
+    snowball: bool,
+    duration_sec: float,
+) -> ExecutionHint:
+    """closed_loop vs open_loop 결정 + concurrency Little's Law 도출.
+
+    - multi_turn 또는 snowball → closed_loop (사용자 응답 대기 의미 보존)
+    - 그 외 → open_loop (도착률 고정이 운영 패턴 보존)
+    """
+    if multi_turn or snowball:
+        # Little's Law: concurrency ≈ qps × ttft_sec. ttft 모르면 1초 가정
+        ttft_sec = (ttft_p50_ms or 1000.0) / 1000.0
+        concurrency = max(int(round(qps_mean * ttft_sec)), 1)
+        reasons = []
+        if snowball:
+            reasons.append("snowball detected → closed_loop preserves turn coupling")
+        elif multi_turn:
+            reasons.append("multi-turn → closed_loop preserves user think-time")
+        return ExecutionHint(
+            preferred_mode="closed_loop",
+            concurrency_hint=concurrency,
+            duration_sec=duration_sec,
+            rationale="; ".join(reasons),
+        )
+    return ExecutionHint(
+        preferred_mode="open_loop",
+        target_rate=max(qps_mean, 0.1),
+        duration_sec=duration_sec,
+        rationale="single-turn → open_loop preserves arrival timing",
+    )
+
+
+def _make_quality(cluster, slo: SLOObservation) -> Quality:
+    """Quality 메타 — 샘플 수, 결측 필드, fidelity grade 결정."""
+    notes: list[str] = []
+    grade: str = "A"
+    n = cluster.sample_size
+    missing = list(cluster.missing_fields)
+
+    if n < 30:
+        grade = "C"
+        notes.append(f"sample_size={n} (< 30: experimental)")
+    elif n < 200:
+        grade = "B" if grade == "A" else grade
+
+    # SLO 채움 여부
+    slo_filled = slo.ttft_ms is not None and slo.e2e_ms is not None
+    if not slo_filled:
+        if grade == "A":
+            grade = "B"
+        notes.append("SLO partially observed")
+
+    if missing:
+        if grade == "A":
+            grade = "B"
+        elif grade == "B":
+            grade = "C"
+        notes.append(f"missing fields: {', '.join(missing)}")
+
+    return Quality(
+        sample_size=n,
+        time_coverage_sec=cluster.time_coverage_sec,
+        missing_fields=missing,
+        fidelity_grade=grade,  # type: ignore[arg-type]
+        notes=notes,
+    )
+
+
 def _stat_from_samples(samples) -> StatSummary | None:
-    """샘플 시퀀스 → StatSummary (mean + p50/p95/p99). 비어있으면 None."""
+    """샘플 시퀀스 → StatSummary (mean + p50/p95/p99 + observed_max). 비어있으면 None."""
     import numpy as np
 
     arr = np.asarray(list(samples), dtype=float)
@@ -202,4 +314,5 @@ def _stat_from_samples(samples) -> StatSummary | None:
         p50=float(np.quantile(arr, 0.50)),
         p95=float(np.quantile(arr, 0.95)) if arr.size >= 5 else None,
         p99=float(np.quantile(arr, 0.99)) if arr.size >= 5 else None,
+        observed_max=float(arr.max()),
     )
