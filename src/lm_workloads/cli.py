@@ -12,6 +12,7 @@ from .datasets.manifest import find as find_dataset
 from .ingestion.registry import list_adapters
 from .orchestrate.ingest import ingest as ingest_one
 from .orchestrate.pipeline import run_cycle
+from .orchestrate.reports import analyze_store, render_markdown
 from .spec.catalog import default_registry, promote_to_curated, reload_default_registry
 
 
@@ -130,6 +131,40 @@ def catalog_promote(case_ids: tuple[str, ...]) -> None:
     """discovered 케이스를 curated YAML로 승격."""
     n = promote_to_curated(case_ids)
     click.echo(f"promoted {n} case(s) → curated")
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# analyze / list-clusters: store에서 cluster 만들어 사람 친화 요약
+# ────────────────────────────────────────────────────────────────────────────
+
+@cli.command("analyze")
+@click.option("--store", "store_path", default="data/db/workloads.duckdb", show_default=True)
+@click.option("--source", default=None, help="특정 adapter source만 분석 (생략 시 전체).")
+@click.option("--out", "out_path", default=None, help="markdown 결과 저장 경로 (생략 시 stdout).")
+def cmd_analyze(store_path: str, source: str | None, out_path: str | None) -> None:
+    """Store의 requests를 cluster로 변환해 markdown 리포트 생성."""
+    clusters = analyze_store(store_path, source=source)
+    md = render_markdown(clusters)
+    if out_path:
+        Path(out_path).parent.mkdir(parents=True, exist_ok=True)
+        Path(out_path).write_text(md, encoding="utf-8")
+        click.echo(f"wrote: {out_path}  ({len(clusters)} clusters)")
+    else:
+        click.echo(md)
+
+
+@cli.command("list-clusters")
+@click.option("--store", "store_path", default="data/db/workloads.duckdb", show_default=True)
+@click.option("--source", default=None)
+def cmd_list_clusters(store_path: str, source: str | None) -> None:
+    """현재 store의 cluster를 한 줄씩 나열."""
+    clusters = analyze_store(store_path, source=source)
+    click.echo(f"# total: {len(clusters)}")
+    for c in clusters:
+        click.echo(
+            f"{c.case_source[:8]:9s} {c.case_id or '-':30s} n={c.request_count:6d} "
+            f"qps={c.qps_mean:6.2f}  {c.cluster_id}"
+        )
 
 
 # ────────────────────────────────────────────────────────────────────────────

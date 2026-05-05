@@ -72,8 +72,11 @@ ingestion → normalize(DuckDB) → analysis(supervised+unsupervised) → synth 
 | W2 | vLLM Prometheus + llm-d gateway access log + llm-d EPP `/metrics` 어댑터 (✓ 완료) |
 | W3 | production-stack router adapter + BurstDetector 본구현 + lognormal fitting + window 튜닝 (✓ 완료) |
 | W4 | HuggingFace + Azure LLM Trace + Mooncake adapter (lazy fetch) + LabeledCategorizer + TraceReplayGenerator (✓ 완료) |
-| W5 | TensorRT-LLM (Triton) adapter + tenant/session segmentation + OTel context + golden round-trip |
-| W5+ | 비지도 자동 promote + 스케줄 자동화 + 의미기반 클러스터링 (dogfooding) |
+| W5 | tenant/session/OTel context segmentation + golden round-trip + prefix_cache_hit_ratio + analyze CLI (✓ 완료) |
+| W6 | TensorRT-LLM (Triton) adapter + 비지도 자동 promote + OTLP receiver |
+| W6+ | 의미기반 클러스터링 (dogfooding) + 스케줄 자동화 |
+
+W5의 tenant/session/OTel 컬럼은 RawEvent → RequestRow → DuckDB까지 옵션 필드로 흐른다. DDL은 `ALTER TABLE IF NOT EXISTS`로 기존 store 자동 마이그레이션. HybridCategorizer는 default group_by에 tenant/route를 포함하지만 컬럼이 모두 NaN이면 자동 제외하므로 back-compat.
 
 ### 외부 trace dataset (W4)
 

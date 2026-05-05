@@ -117,6 +117,39 @@ def test_duckdb_store_persists_segmentation(tmp_path) -> None:
     assert df.iloc[0]["session_id"] == "sess"
 
 
+def test_llmd_gateway_extracts_tenant_and_traceparent(tmp_path) -> None:
+    from lm_workloads.ingestion.llmd_gateway import LlmdGatewayLogAdapter, _resolve_otel
+
+    log = tmp_path / "envoy.ndjson"
+    log.write_text(
+        json.dumps({
+            "start_time": "2025-01-01T00:00:00Z",
+            "request_id": "r1",
+            "x-tenant-id": "acme",
+            "x-session-id": "s1",
+            "traceparent": "00-aabbccddeeff00112233445566778899-1122334455667788-01",
+            "response_code": 200,
+            "duration": 800,
+            "prompt_tokens": 100,
+            "completion_tokens": 50,
+            "model": "test",
+            "path": "/v1/completions",
+        }) + "\n",
+        encoding="utf-8",
+    )
+    events = list(LlmdGatewayLogAdapter().stream_events(log))
+    assert len(events) == 1
+    e = events[0]
+    assert e.tenant == "acme"
+    assert e.session_id == "s1"
+    assert e.trace_id == "aabbccddeeff00112233445566778899"
+    assert e.span_id == "1122334455667788"
+
+    # 헬퍼 단독 테스트
+    t, s = _resolve_otel({"trace_id": "abc", "span_id": "def"})
+    assert t == "abc" and s == "def"
+
+
 def test_legacy_store_migration_adds_columns(tmp_path) -> None:
     """기존에 tenant 컬럼이 없던 store도 ALTER TABLE IF NOT EXISTS로 자동 추가된다."""
     import duckdb

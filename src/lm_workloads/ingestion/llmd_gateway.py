@@ -46,8 +46,14 @@ _TTFT_KEYS = ("ttft_ms", "first_token_ms", "x_envoy_response_ttft_ms")
 _PROMPT_TOK_KEYS = ("prompt_tokens", "input_tokens", "x_prompt_tokens")
 _OUTPUT_TOK_KEYS = ("completion_tokens", "output_tokens", "x_completion_tokens")
 _CACHED_TOK_KEYS = ("cached_tokens", "x_cached_tokens", "prompt_tokens_details_cached_tokens")
-_CONV_KEYS = ("conversation_id", "x_conversation_id", "x-conversation-id", "session_id")
+_CONV_KEYS = ("conversation_id", "x_conversation_id", "x-conversation-id")
+_SESSION_KEYS = ("session_id", "x_session_id", "x-session-id")
 _MODEL_KEYS = ("model", "x_model", "x-model", "upstream_cluster")
+# W5: tenant + OTel
+_TENANT_KEYS = ("tenant_id", "x_tenant_id", "x-tenant-id", "x_user_id", "x-user-id", "user_id", "org_id")
+_TRACEPARENT_KEYS = ("traceparent", "x_traceparent", "x-traceparent")
+_TRACE_ID_KEYS = ("trace_id", "x_trace_id", "x-trace-id")
+_SPAN_ID_KEYS = ("span_id", "x_span_id", "x-span-id", "parent_id")
 
 
 def _http_status_to_status(code: Any) -> str | None:
@@ -110,6 +116,7 @@ class LlmdGatewayLogAdapter(IngestionAdapter):
 
                 duration = _to_float(_pick(obj, _DURATION_KEYS))
 
+                trace_id, span_id = _resolve_otel(obj)
                 yield RawEvent(
                     event_id=f"{path.name}:{lineno}",
                     ts=ts,
@@ -124,8 +131,22 @@ class LlmdGatewayLogAdapter(IngestionAdapter):
                     status=status,
                     model=_pick(obj, _MODEL_KEYS),
                     route=_pick(obj, _PATH_KEYS),
+                    tenant=_pick(obj, _TENANT_KEYS),
+                    session_id=_pick(obj, _SESSION_KEYS),
+                    trace_id=trace_id,
+                    span_id=span_id,
                     raw=obj,
                 )
 
     def stream_metrics(self, source: str | Path | dict[str, Any]) -> Iterator[MetricSample]:
         return iter(())
+
+
+def _resolve_otel(obj: dict[str, Any]) -> tuple[str | None, str | None]:
+    """W3C traceparent ``00-<trace_id>-<span_id>-<flags>`` 또는 개별 키."""
+    tp = _pick(obj, _TRACEPARENT_KEYS)
+    if isinstance(tp, str):
+        parts = tp.strip().split("-")
+        if len(parts) == 4 and len(parts[1]) == 32 and len(parts[2]) == 16:
+            return parts[1], parts[2]
+    return _pick(obj, _TRACE_ID_KEYS), _pick(obj, _SPAN_ID_KEYS)
