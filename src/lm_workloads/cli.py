@@ -1,0 +1,110 @@
+"""workloads CLI — 얇은 wrapper. 실제 작업은 orchestrate.pipeline에 위임."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import click
+
+from .ingestion.registry import list_adapters
+from .orchestrate.pipeline import run_cycle
+from .spec.catalog import default_registry, promote_to_curated, reload_default_registry
+
+
+@click.group()
+def cli() -> None:
+    """lm-workloads CLI."""
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# run-cycle: ingest → analyze → generate → export
+# ────────────────────────────────────────────────────────────────────────────
+
+@cli.command("run-cycle")
+@click.option("--source", required=True, type=click.Choice(list_adapters()))
+@click.option("--input", "input_path", required=True, type=click.Path(exists=True, dir_okay=False))
+@click.option("--store", "store_path", default="data/db/workloads.duckdb", show_default=True)
+@click.option("--out", "out_dir", default="out", show_default=True)
+@click.option("--format", "formats", multiple=True, default=("native", "lmtune", "aiperf"), show_default=True)
+@click.option("--aiperf-url", default="http://localhost:8000", show_default=True)
+def cmd_run_cycle(
+    source: str,
+    input_path: str,
+    store_path: str,
+    out_dir: str,
+    formats: tuple[str, ...],
+    aiperf_url: str,
+) -> None:
+    """수집 → 분류 → spec 생성 → export. Idempotent."""
+    result = run_cycle(
+        source=source,
+        input_path=input_path,
+        store_path=store_path,
+        out_dir=out_dir,
+        formats=formats,
+        aiperf_base_url=aiperf_url,
+    )
+    click.echo(f"ingested:  {result.request_count} request rows")
+    click.echo(f"clusters:  {result.cluster_count}")
+    click.echo(f"specs:     {result.spec_count}")
+    click.echo(f"exports:   {len(result.export_paths)}")
+    for p in result.export_paths:
+        click.echo(f"  - {p}")
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# catalog 관리
+# ────────────────────────────────────────────────────────────────────────────
+
+@cli.group()
+def catalog() -> None:
+    """카탈로그 케이스 조회/promote."""
+
+
+@catalog.command("list")
+@click.option("--group", default=None)
+@click.option("--source", "src", type=click.Choice(["curated", "discovered"]), default=None)
+@click.option("--multi-turn/--no-multi-turn", default=None)
+def catalog_list(group: str | None, src: str | None, multi_turn: bool | None) -> None:
+    reg = reload_default_registry()
+    cases = list(reg.all())
+    if group:
+        cases = [c for c in cases if c.group == group]
+    if src:
+        cases = [c for c in cases if c.source == src]
+    if multi_turn is not None:
+        cases = [c for c in cases if c.multi_turn == multi_turn]
+    click.echo(f"# total: {len(cases)}")
+    for c in cases:
+        flag = "M" if c.multi_turn else "S"
+        click.echo(f"{c.source[:4]:5s} {c.group:18s} stage={c.stage} {flag} {c.id} — {c.name}")
+
+
+@catalog.command("promote")
+@click.argument("case_ids", nargs=-1, required=True)
+def catalog_promote(case_ids: tuple[str, ...]) -> None:
+    """discovered 케이스를 curated YAML로 승격."""
+    n = promote_to_curated(case_ids)
+    click.echo(f"promoted {n} case(s) → curated")
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# debug
+# ────────────────────────────────────────────────────────────────────────────
+
+@cli.command("info")
+def cmd_info() -> None:
+    reg = default_registry()
+    click.echo(json.dumps({
+        "groups": list(reg.groups),
+        "curated_cases": len(reg.by_source("curated")),
+        "discovered_cases": len(reg.by_source("discovered")),
+        "multi_turn": len(reg.multi_turn()),
+        "single_turn": len(reg.single_turn()),
+        "ingestion_adapters": list_adapters(),
+    }, indent=2, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    cli()

@@ -1,0 +1,31 @@
+"""Ingestion adapter 레지스트리.
+
+내부 어댑터를 빠르게 lookup하기 위한 정적 매핑. 외부 패키지의 어댑터는
+pyproject.toml의 [project.entry-points."lm_workloads.adapters"]를 통해
+load한다 (plugins.py 참조).
+"""
+
+from __future__ import annotations
+
+from .base import IngestionAdapter
+from .vllm_request_log import VllmRequestLogAdapter
+
+_BUILTIN: dict[str, type[IngestionAdapter]] = {
+    VllmRequestLogAdapter.name: VllmRequestLogAdapter,
+}
+
+
+def get_adapter(name: str) -> IngestionAdapter:
+    """이름으로 어댑터 인스턴스를 가져온다.
+
+    Raises:
+        KeyError: 등록되지 않은 어댑터명.
+    """
+    cls = _BUILTIN.get(name)
+    if cls is None:
+        raise KeyError(f"unknown ingestion adapter: {name!r} (registered: {list(_BUILTIN)})")
+    return cls()
+
+
+def list_adapters() -> list[str]:
+    return sorted(_BUILTIN.keys())

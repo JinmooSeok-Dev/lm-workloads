@@ -1,0 +1,558 @@
+# 워크로드 카탈로그 — curated 케이스
+#
+# 단일 진실 소스. 운영 중 직접 편집 가능 (코드 빌드 불필요).
+#
+# 두 트랙으로 분리된다:
+#   - curated  : 본 파일. 사람이 검증한 공식 케이스.
+#   - discovered : data/discovered/cases.jsonl. 비지도 클러스터링이 자동 발견.
+# discovered → 사람 검토 → curated 로 promote (workloads catalog promote 명령).
+#
+# 각 케이스의 'aiperf_runnable' 필드:
+#   true  → 정보 손실은 있어도 aiperf로 충분히 가까운 워크로드 재현 가능.
+#   false → diurnal/burst/replay 등 — aiperf 미지원, lmtune raw_openai 또는 후속 도구 필요.
+# 'aiperf_mode' 는 multi_turn 여부에 따라 결정되며 명시적 표기로 둔다.
+#
+# Schema: src/lm_workloads/spec/catalog.py — CatalogFile / WorkloadCase
+
+apiVersion: workloads/catalog/v1alpha1
+
+# 도메인 그룹 (대분류). 새 그룹 추가 시 자유롭게 추가하되, 너무 잘게 쪼개지 않는다.
+groups:
+  coding-assistant:    "IDE 통합 코드 도우미 (Tab, Chat, Agent)"
+  customer-service:    "고객지원 챗봇, FAQ"
+  content-creation:    "블로그/카피/번역/요약 등 콘텐츠 생성"
+  search-rag:          "RAG 기반 검색/Q&A"
+  multi-agent:         "planner/executor/critic loop"
+  reasoning:           "CoT, deep thinking, math, verification"
+  data-processing:     "분류/추출/번역 등 구조화 데이터 처리"
+  batch-offline:       "야간/오프라인 배치 작업"
+  embedding:           "임베딩 벡터 산출"
+  tool-use:            "단발 tool/function call"
+
+cases:
+
+  # ─── coding-assistant: 멀티턴 ─────────────────────────────────────────
+  - id: code.ide-chat
+    group: coding-assistant
+    name: "IDE Chat (multi-turn)"
+    description: "개발자가 IDE 채팅 패널에서 자연어로 묻고 답하는 멀티턴 대화. 코드 수정 제안 포함."
+    category: chat
+    stage: 2
+    multi_turn: true
+    typical_turns: [3, 8]
+    input_tokens:  {typical_min: 500,  typical_max: 4000,  p90_hint: 2500}
+    output_tokens: {typical_min: 100,  typical_max: 1200,  p90_hint: 600}
+    typical_role: solo
+    arrival_hint: poisson
+    lmtune_case_id: 2-A
+    tags: [multi-turn, ide, chat]
+    source: curated
+
+  - id: code.agent-loop
+    group: coding-assistant
+    name: "Coding Agent Loop (Claude Code / SWE-bench)"
+    description: "자율 에이전트가 도구 호출과 코드 편집을 반복. Token-snowball 패턴 — turn당 input 토큰 증가."
+    category: agent
+    stage: 3
+    multi_turn: true
+    typical_turns: [8, 50]
+    input_tokens:  {typical_min: 800,  typical_max: 32000, p90_hint: 8000}
+    output_tokens: {typical_min: 150,  typical_max: 800,   p90_hint: 400}
+    typical_role: planner
+    arrival_hint: constant
+    lmtune_case_id: 3-A
+    tags: [multi-turn, agent, snowball, tool-use]
+    source: curated
+
+  - id: code.multi-file-edit
+    group: coding-assistant
+    name: "Multi-file Edit Session"
+    description: "여러 파일에 걸친 리팩토링/수정. 사용자 검토 → 수정 → 재검토 흐름."
+    category: chat
+    stage: 2
+    multi_turn: true
+    typical_turns: [3, 10]
+    input_tokens:  {typical_min: 2000, typical_max: 16000, p90_hint: 8000}
+    output_tokens: {typical_min: 300,  typical_max: 2500,  p90_hint: 1500}
+    typical_role: solo
+    arrival_hint: poisson
+    lmtune_case_id: 2-B
+    tags: [multi-turn, code-edit]
+    source: curated
+
+  - id: code.code-review
+    group: coding-assistant
+    name: "Code Review (multi-turn)"
+    description: "PR/diff에 대한 리뷰 코멘트와 사용자 추가 질문 다회 왕복."
+    category: chat
+    stage: 2
+    multi_turn: true
+    typical_turns: [2, 6]
+    input_tokens:  {typical_min: 1500, typical_max: 10000, p90_hint: 5000}
+    output_tokens: {typical_min: 200,  typical_max: 1500,  p90_hint: 800}
+    typical_role: reasoner
+    arrival_hint: poisson
+    lmtune_case_id: 2-C
+    tags: [multi-turn, code-review]
+    source: curated
+
+  - id: code.test-gen
+    group: coding-assistant
+    name: "Test Generation"
+    description: "대상 함수/모듈에 대한 단위 테스트 생성. Agent로 확장 가능하나 단발도 다수."
+    category: agent
+    stage: 3
+    multi_turn: true
+    typical_turns: [2, 8]
+    input_tokens:  {typical_min: 800,  typical_max: 8000,  p90_hint: 4000}
+    output_tokens: {typical_min: 300,  typical_max: 2000,  p90_hint: 1200}
+    typical_role: solo
+    arrival_hint: poisson
+    lmtune_case_id: 3-C
+    tags: [multi-turn, code-test]
+    source: curated
+
+  # ─── coding-assistant: 싱글턴 / 초저레이턴시 ─────────────────────────
+  - id: code.tab-complete
+    group: coding-assistant
+    name: "Tab / Inline Autocomplete"
+    description: "IDE 인라인 자동완성. 매우 높은 QPS, TTFT < 200ms 요구."
+    category: autocomplete
+    stage: 1
+    multi_turn: false
+    input_tokens:  {typical_min: 500,  typical_max: 4000,  p90_hint: 2000}
+    output_tokens: {typical_min: 10,   typical_max: 100,   p90_hint: 50}
+    typical_role: solo
+    arrival_hint: constant
+    lmtune_case_id: 1-A
+    tags: [single-turn, ttft-sensitive, high-qps]
+    source: curated
+
+  - id: code.fim-completion
+    group: coding-assistant
+    name: "Fill-in-the-middle Completion"
+    description: "컨텍스트 중간 빈 영역 채우기. autocomplete 변형."
+    category: autocomplete
+    stage: 1
+    multi_turn: false
+    input_tokens:  {typical_min: 800,  typical_max: 6000,  p90_hint: 3000}
+    output_tokens: {typical_min: 20,   typical_max: 200,   p90_hint: 100}
+    typical_role: solo
+    arrival_hint: constant
+    lmtune_case_id: 1-A
+    tags: [single-turn, ttft-sensitive, fim]
+    source: curated
+
+  - id: code.quick-chat
+    group: coding-assistant
+    name: "Quick Chat (single Q&A)"
+    description: "짧은 Q&A 1회 — multi-turn으로 발전하지 않는 단발 코딩 질문."
+    category: chat
+    stage: 1
+    multi_turn: false
+    input_tokens:  {typical_min: 100,  typical_max: 1000,  p90_hint: 500}
+    output_tokens: {typical_min: 50,   typical_max: 500,   p90_hint: 300}
+    typical_role: solo
+    arrival_hint: poisson
+    lmtune_case_id: 1-B
+    tags: [single-turn, chat]
+    source: curated
+
+  - id: code.commit-msg
+    group: coding-assistant
+    name: "Commit / PR Description Generation"
+    description: "diff 입력 → 커밋 메시지/PR 설명 1회 생성."
+    category: chat
+    stage: 2
+    multi_turn: false
+    input_tokens:  {typical_min: 500,  typical_max: 5000,  p90_hint: 2500}
+    output_tokens: {typical_min: 50,   typical_max: 400,   p90_hint: 200}
+    typical_role: solo
+    arrival_hint: poisson
+    lmtune_case_id: 2-F
+    tags: [single-turn, code-meta]
+    source: curated
+
+  - id: code.long-cot-thinking
+    group: coding-assistant
+    name: "Long CoT Thinking (extended reasoning)"
+    description: "extended-thinking 활성화. output에 thinking trace 다량 포함."
+    category: reasoning
+    stage: 3
+    multi_turn: false
+    input_tokens:  {typical_min: 500,  typical_max: 8000,  p90_hint: 3000}
+    output_tokens: {typical_min: 2000, typical_max: 16000, p90_hint: 8000}
+    typical_role: reasoner
+    arrival_hint: poisson
+    lmtune_case_id: 1-E
+    tags: [single-turn, thinking, long-output]
+    source: curated
+
+  # ─── customer-service: 멀티턴 위주 ─────────────────────────────────
+  - id: cs.support-chatbot
+    group: customer-service
+    name: "Customer Support Chatbot (multi-turn)"
+    description: "고객 문의 → 챗봇 응답 → 추가 질문 반복. 보통 5~10턴."
+    category: chat
+    stage: 2
+    multi_turn: true
+    typical_turns: [3, 12]
+    input_tokens:  {typical_min: 100,  typical_max: 2000,  p90_hint: 800}
+    output_tokens: {typical_min: 80,   typical_max: 600,   p90_hint: 300}
+    typical_role: solo
+    arrival_hint: diurnal
+    tags: [multi-turn, chatbot, diurnal]
+    source: curated
+
+  - id: cs.complaint-resolution
+    group: customer-service
+    name: "Complaint Resolution (long multi-turn)"
+    description: "복잡한 고객 불만/환불/계정 문제. 길어지는 멀티턴 + 컨텍스트 누적."
+    category: chat
+    stage: 2
+    multi_turn: true
+    typical_turns: [5, 25]
+    input_tokens:  {typical_min: 300,  typical_max: 6000,  p90_hint: 2500}
+    output_tokens: {typical_min: 150,  typical_max: 800,   p90_hint: 400}
+    typical_role: solo
+    arrival_hint: poisson
+    tags: [multi-turn, long-context]
+    source: curated
+
+  - id: cs.faq-singleshot
+    group: customer-service
+    name: "FAQ Single-shot"
+    description: "FAQ 검색 후 단발 답변. RAG 흔히 결합됨."
+    category: chat
+    stage: 1
+    multi_turn: false
+    input_tokens:  {typical_min: 80,   typical_max: 800,   p90_hint: 400}
+    output_tokens: {typical_min: 40,   typical_max: 300,   p90_hint: 150}
+    typical_role: solo
+    arrival_hint: diurnal
+    tags: [single-turn, faq, diurnal]
+    source: curated
+
+  # ─── content-creation ──────────────────────────────────────────────
+  - id: content.long-form-article
+    group: content-creation
+    name: "Long-form Article Generation"
+    description: "블로그/문서 본문 생성. output이 긴 long-tail."
+    category: chat
+    stage: 2
+    multi_turn: false
+    input_tokens:  {typical_min: 200,  typical_max: 3000,  p90_hint: 1200}
+    output_tokens: {typical_min: 800,  typical_max: 6000,  p90_hint: 3500}
+    typical_role: solo
+    arrival_hint: poisson
+    tags: [single-turn, long-output]
+    source: curated
+
+  - id: content.short-copy
+    group: content-creation
+    name: "Short Marketing Copy"
+    description: "제품 설명, 광고 카피. 짧은 input/output."
+    category: chat
+    stage: 1
+    multi_turn: false
+    input_tokens:  {typical_min: 50,   typical_max: 500,   p90_hint: 250}
+    output_tokens: {typical_min: 50,   typical_max: 400,   p90_hint: 200}
+    typical_role: solo
+    arrival_hint: diurnal
+    tags: [single-turn, marketing]
+    source: curated
+
+  - id: content.summarization
+    group: content-creation
+    name: "Document Summarization"
+    description: "장문 문서 → 짧은 요약. input >> output."
+    category: chat
+    stage: 2
+    multi_turn: false
+    input_tokens:  {typical_min: 2000, typical_max: 32000, p90_hint: 12000}
+    output_tokens: {typical_min: 150,  typical_max: 1500,  p90_hint: 600}
+    typical_role: solo
+    arrival_hint: poisson
+    tags: [single-turn, long-input, summarize]
+    source: curated
+
+  - id: content.translation
+    group: content-creation
+    name: "Translation"
+    description: "언어 번역. input ≈ output 길이."
+    category: chat
+    stage: 2
+    multi_turn: false
+    input_tokens:  {typical_min: 100,  typical_max: 4000,  p90_hint: 2000}
+    output_tokens: {typical_min: 100,  typical_max: 4000,  p90_hint: 2000}
+    typical_role: solo
+    arrival_hint: poisson
+    tags: [single-turn, translation]
+    source: curated
+
+  # ─── search-rag ────────────────────────────────────────────────────
+  - id: rag.conversational-qa
+    group: search-rag
+    name: "Conversational RAG Q&A (multi-turn)"
+    description: "검색 결과 결합 후 멀티턴 대화. 문서 인용 포함."
+    category: rag
+    stage: 2
+    multi_turn: true
+    typical_turns: [2, 7]
+    input_tokens:  {typical_min: 1000, typical_max: 16000, p90_hint: 6000}
+    output_tokens: {typical_min: 150,  typical_max: 1200,  p90_hint: 600}
+    typical_role: solo
+    arrival_hint: poisson
+    tags: [multi-turn, rag, long-input]
+    source: curated
+
+  - id: rag.single-shot-qa
+    group: search-rag
+    name: "Single-shot Document-grounded QA"
+    description: "검색 → 답변 1회. 사용자 follow-up 없음."
+    category: rag
+    stage: 1
+    multi_turn: false
+    input_tokens:  {typical_min: 800,  typical_max: 8000,  p90_hint: 3500}
+    output_tokens: {typical_min: 80,   typical_max: 500,   p90_hint: 300}
+    typical_role: solo
+    arrival_hint: poisson
+    tags: [single-turn, rag]
+    source: curated
+
+  - id: rag.code-search-qa
+    group: search-rag
+    name: "Code-base RAG Q&A"
+    description: "코드베이스 검색 결과 인용 답변. coding-agent loop의 일부일 수도 있음."
+    category: rag
+    stage: 3
+    multi_turn: true
+    typical_turns: [2, 6]
+    input_tokens:  {typical_min: 2000, typical_max: 24000, p90_hint: 10000}
+    output_tokens: {typical_min: 200,  typical_max: 1500,  p90_hint: 800}
+    typical_role: reasoner
+    arrival_hint: poisson
+    lmtune_case_id: 3-B
+    tags: [multi-turn, rag, code]
+    source: curated
+
+  # ─── multi-agent ──────────────────────────────────────────────────
+  - id: multi-agent.planner-executor
+    group: multi-agent
+    name: "Planner-Executor Loop"
+    description: "planner가 작업을 분해하고 executor가 실행. 두 역할 교대."
+    category: agent
+    stage: 3
+    multi_turn: true
+    typical_turns: [6, 30]
+    input_tokens:  {typical_min: 1000, typical_max: 16000, p90_hint: 6000}
+    output_tokens: {typical_min: 200,  typical_max: 2000,  p90_hint: 800}
+    typical_role: planner
+    arrival_hint: constant
+    lmtune_case_id: 3-D
+    tags: [multi-turn, multi-agent, snowball]
+    source: curated
+
+  - id: multi-agent.critic-loop
+    group: multi-agent
+    name: "Critic / Verifier Loop"
+    description: "generator가 답을 만들고 critic이 평가/수정 요청 반복."
+    category: agent
+    stage: 3
+    multi_turn: true
+    typical_turns: [3, 10]
+    input_tokens:  {typical_min: 1500, typical_max: 12000, p90_hint: 5000}
+    output_tokens: {typical_min: 300,  typical_max: 2500,  p90_hint: 1200}
+    typical_role: verifier
+    arrival_hint: constant
+    tags: [multi-turn, multi-agent, verifier]
+    source: curated
+
+  - id: multi-agent.tool-orchestrator
+    group: multi-agent
+    name: "Tool Orchestrator"
+    description: "여러 tool/function call을 연쇄적으로 호출. 각 호출 결과가 다음 prompt에 누적."
+    category: tool_use
+    stage: 3
+    multi_turn: true
+    typical_turns: [4, 20]
+    input_tokens:  {typical_min: 800,  typical_max: 16000, p90_hint: 6000}
+    output_tokens: {typical_min: 100,  typical_max: 800,   p90_hint: 400}
+    typical_role: tool_executor
+    arrival_hint: constant
+    tags: [multi-turn, tool-use, snowball]
+    source: curated
+
+  # ─── reasoning ────────────────────────────────────────────────────
+  - id: reasoning.math-cot
+    group: reasoning
+    name: "Math Chain-of-Thought"
+    description: "수학 문제 + thinking trace. output 길고 input 짧음."
+    category: reasoning
+    stage: 3
+    multi_turn: false
+    input_tokens:  {typical_min: 50,   typical_max: 1500,  p90_hint: 500}
+    output_tokens: {typical_min: 1500, typical_max: 12000, p90_hint: 6000}
+    typical_role: reasoner
+    arrival_hint: poisson
+    tags: [single-turn, thinking, long-output]
+    source: curated
+
+  - id: reasoning.deep-thinking
+    group: reasoning
+    name: "Deep Thinking (extended)"
+    description: "긴 사고 사슬을 가진 추론. output에 thinking 토큰 매우 많음."
+    category: reasoning
+    stage: 3
+    multi_turn: false
+    input_tokens:  {typical_min: 200,  typical_max: 4000,  p90_hint: 1500}
+    output_tokens: {typical_min: 4000, typical_max: 32000, p90_hint: 16000}
+    typical_role: reasoner
+    arrival_hint: poisson
+    tags: [single-turn, thinking, extreme-long-output]
+    source: curated
+
+  - id: reasoning.verifier
+    group: reasoning
+    name: "Verifier / Re-ranker"
+    description: "기존 답변 검증. input은 길고 output은 짧음 (yes/no + 근거)."
+    category: reasoning
+    stage: 2
+    multi_turn: false
+    input_tokens:  {typical_min: 1000, typical_max: 8000,  p90_hint: 4000}
+    output_tokens: {typical_min: 50,   typical_max: 400,   p90_hint: 200}
+    typical_role: verifier
+    arrival_hint: constant
+    tags: [single-turn, verifier]
+    source: curated
+
+  # ─── data-processing ──────────────────────────────────────────────
+  - id: data.classification
+    group: data-processing
+    name: "Classification"
+    description: "텍스트 분류 — 긴 input, 짧은 label output."
+    category: chat
+    stage: 1
+    multi_turn: false
+    input_tokens:  {typical_min: 100,  typical_max: 2000,  p90_hint: 800}
+    output_tokens: {typical_min: 5,    typical_max: 50,    p90_hint: 20}
+    typical_role: solo
+    arrival_hint: constant
+    tags: [single-turn, classification, high-qps]
+    source: curated
+
+  - id: data.extraction
+    group: data-processing
+    name: "Structured Extraction"
+    description: "문서에서 구조화 필드(JSON) 추출."
+    category: chat
+    stage: 2
+    multi_turn: false
+    input_tokens:  {typical_min: 500,  typical_max: 8000,  p90_hint: 3000}
+    output_tokens: {typical_min: 50,   typical_max: 800,   p90_hint: 300}
+    typical_role: solo
+    arrival_hint: poisson
+    tags: [single-turn, json-output]
+    source: curated
+
+  - id: data.translation-batch
+    group: data-processing
+    name: "Batch Translation"
+    description: "다국어 번역 배치 — 균일 input/output 길이."
+    category: batch
+    stage: 2
+    multi_turn: false
+    input_tokens:  {typical_min: 100,  typical_max: 2000,  p90_hint: 1000}
+    output_tokens: {typical_min: 100,  typical_max: 2000,  p90_hint: 1000}
+    typical_role: solo
+    arrival_hint: constant
+    tags: [single-turn, batch, translation]
+    source: curated
+
+  # ─── batch-offline ────────────────────────────────────────────────
+  - id: batch.doc-summarize
+    group: batch-offline
+    name: "Nightly Doc Summarization"
+    description: "야간 문서 요약 배치. high concurrency, latency 비-민감."
+    category: batch
+    stage: 3
+    multi_turn: false
+    input_tokens:  {typical_min: 2000, typical_max: 32000, p90_hint: 16000}
+    output_tokens: {typical_min: 200,  typical_max: 2000,  p90_hint: 800}
+    typical_role: solo
+    arrival_hint: constant
+    lmtune_case_id: 3-F
+    tags: [single-turn, batch, throughput-sensitive]
+    source: curated
+
+  - id: batch.security-scan
+    group: batch-offline
+    name: "Security / Code Scan"
+    description: "레포지토리 전체 스캔. 다수 단발 호출."
+    category: batch
+    stage: 3
+    multi_turn: false
+    input_tokens:  {typical_min: 1000, typical_max: 16000, p90_hint: 6000}
+    output_tokens: {typical_min: 100,  typical_max: 1000,  p90_hint: 400}
+    typical_role: verifier
+    arrival_hint: constant
+    lmtune_case_id: 3-E
+    tags: [single-turn, batch, scan]
+    source: curated
+
+  - id: batch.embedding-bulk
+    group: batch-offline
+    name: "Bulk Embedding"
+    description: "대규모 문서 임베딩 생성."
+    category: embedding
+    stage: 1
+    multi_turn: false
+    input_tokens:  {typical_min: 50,   typical_max: 2000,  p90_hint: 800}
+    output_tokens: {typical_min: 0,    typical_max: 0}
+    typical_role: solo
+    arrival_hint: constant
+    tags: [single-turn, batch, embedding]
+    source: curated
+
+  # ─── embedding (online) ───────────────────────────────────────────
+  - id: embedding.semantic-search
+    group: embedding
+    name: "Online Semantic Search Query Embedding"
+    description: "검색 query → embedding. 매우 짧은 input, output 없음 (vector)."
+    category: embedding
+    stage: 1
+    multi_turn: false
+    input_tokens:  {typical_min: 5,    typical_max: 200,   p90_hint: 80}
+    output_tokens: {typical_min: 0,    typical_max: 0}
+    typical_role: solo
+    arrival_hint: diurnal
+    tags: [single-turn, embedding, high-qps]
+    source: curated
+
+  # ─── tool-use ─────────────────────────────────────────────────────
+  - id: tool-use.single-function-call
+    group: tool-use
+    name: "Single Function Call"
+    description: "한 번의 function-calling으로 외부 시스템 호출."
+    category: tool_use
+    stage: 2
+    multi_turn: false
+    input_tokens:  {typical_min: 200,  typical_max: 2500,  p90_hint: 1000}
+    output_tokens: {typical_min: 50,   typical_max: 400,   p90_hint: 200}
+    typical_role: tool_executor
+    arrival_hint: poisson
+    tags: [single-turn, tool-use, function-call]
+    source: curated
+
+# 거친 (category, stage) 폴백 매핑.
+# 분류기가 case_id를 결정할 수 없을 때 lmtune Stage 가이드 ID로 매핑하기 위함.
+lmtune_case_hint:
+  - {category: autocomplete, stage: 1, lmtune_id: "1-A"}
+  - {category: chat,         stage: 1, lmtune_id: "1-B"}
+  - {category: chat,         stage: 2, lmtune_id: "2-A"}
+  - {category: agent,        stage: 3, lmtune_id: "3-A"}
+  - {category: rag,          stage: 3, lmtune_id: "3-B"}
+  - {category: batch,        stage: 3, lmtune_id: "3-F"}
+  - {category: reasoning,    stage: 3, lmtune_id: "1-E"}
+  - {category: tool_use,     stage: 2, lmtune_id: "2-A"}
+  - {category: embedding,    stage: 1, lmtune_id: "1-A"}

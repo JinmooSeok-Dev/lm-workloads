@@ -1,0 +1,39 @@
+"""정규화된 요청 row — DuckDB requests 테이블과 1:1.
+
+컬럼명은 lmtune `src/lmtune/storage/schema.sql`의 requests 테이블과 의도적으로 일치한다.
+두 DB의 cross-query/통합 비용을 0으로 만들기 위함.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict
+
+
+Status = Literal["success", "error", "timeout", "cancelled"]
+
+
+class RequestRow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source: str                         # adapter name ("vllm-log" 등)
+    req_id: str
+    conversation_id: str | None = None
+    turn_idx: int | None = None
+
+    started_at: datetime
+    completed_at: datetime | None = None
+
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    cached_tokens: int | None = None
+
+    ttft_ms: float | None = None
+    e2e_ms: float | None = None
+    itl_ms: float | None = None
+
+    status: Status | None = None
+    model: str | None = None
+    route: str | None = None

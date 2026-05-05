@@ -1,0 +1,15 @@
+# 분류기 룰 임계값 (W1: HybridCategorizer는 카탈로그의 token range를 직접 사용하므로
+# 본 파일은 향후 BurstDetector / AnomalyDetector 임계 보정용 placeholder).
+
+burst_detector:
+  window_sec: 60
+  z_threshold: 3.0
+
+snowball_detector:
+  min_turns: 3
+  slope_threshold: 100   # tokens/turn
+  r_squared_min: 0.6
+
+categorizer:
+  match_threshold: 0.7
+  feature_window: "10min"

@@ -1,0 +1,22 @@
+apiVersion: workloads/v1alpha1
+kind: Settings
+
+store:
+  path: data/db/workloads.duckdb
+
+discovered:
+  jsonl_path: data/discovered/cases.jsonl
+
+categorizer:
+  window: "10min"
+  match_threshold: 0.7
+
+discovery:
+  algorithm: kmeans
+  k_range: [2, 6]
+  min_samples: 10
+
+export:
+  default_formats: [native, lmtune, aiperf]
+  aiperf_base_url: "http://localhost:8000"
+  slo_safety_margin: 1.2
