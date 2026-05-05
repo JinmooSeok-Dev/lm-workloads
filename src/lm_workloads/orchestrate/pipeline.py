@@ -10,12 +10,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..analysis.categorize import Categorizer, HybridCategorizer
+from ..analysis.labeled import LabeledCategorizer, is_labeled_source
 from ..export import SpecExporter, get_exporter
 from ..ingestion.base import IngestionAdapter
 from ..ingestion.registry import get_adapter
 from ..normalize.derive import to_request_rows
 from ..normalize.store import DuckDBStore, WorkloadStore
 from ..spec.workload_spec import SourceEndpoint, WorkloadSpec
+from ..synth.replay import TraceReplayGenerator
 from ..synth.synthetic import SyntheticGenerator, WorkloadGenerator
 
 
@@ -51,8 +53,11 @@ def run_cycle(
 
     adapter = adapter or get_adapter(source)
     store = store or DuckDBStore(store_path)
-    categorizer = categorizer or HybridCategorizer()
-    generator = generator or SyntheticGenerator()
+    # source가 labeled dataset이면 분류기/제너레이터를 자동으로 그쪽으로 전환
+    if categorizer is None:
+        categorizer = LabeledCategorizer() if is_labeled_source(source) else HybridCategorizer()
+    if generator is None:
+        generator = TraceReplayGenerator() if is_labeled_source(source) else SyntheticGenerator()
 
     # 1) ingest → normalize
     rows = list(to_request_rows(adapter.stream_events(input_path), source=source))

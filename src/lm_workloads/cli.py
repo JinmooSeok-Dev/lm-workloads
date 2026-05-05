@@ -26,7 +26,12 @@ def cli() -> None:
 
 @cli.command("run-cycle")
 @click.option("--source", required=True, type=click.Choice(list_adapters()))
-@click.option("--input", "input_path", required=True, type=click.Path(exists=True, dir_okay=False))
+@click.option(
+    "--input",
+    "input_path",
+    required=True,
+    help="파일 경로 / URL / dataset id (manifest 등록된 entry id면 lazy fetch).",
+)
 @click.option("--store", "store_path", default="data/db/workloads.duckdb", show_default=True)
 @click.option("--out", "out_dir", default="out", show_default=True)
 @click.option("--format", "formats", multiple=True, default=("native",), show_default=True)
@@ -38,6 +43,18 @@ def cmd_run_cycle(
     formats: tuple[str, ...],
 ) -> None:
     """수집 → 분류 → spec 생성 → export. Idempotent."""
+    # 파일 경로면 존재 검증 (URL/dataset-id는 어댑터에서 처리)
+    if not (input_path.startswith(("http://", "https://", "file://"))):
+        candidate = Path(input_path)
+        if candidate.exists():
+            input_path = str(candidate)
+        else:
+            try:
+                find_dataset(input_path)
+            except KeyError as e:
+                raise click.UsageError(
+                    f"input not found and not a dataset id: {input_path}"
+                ) from e
     result = run_cycle(
         source=source,
         input_path=input_path,
