@@ -237,8 +237,9 @@ tenant_id            : (W2~) multi-tenancy 분리
 
 ### 8.2 보류 (의도적, W2~)
 
+- llm-d gateway/EPP 어댑터 (W2 우선)
+- vLLM Prometheus / production-stack / TensorRT-LLM 어댑터
 - BurstDetector / token-snowball detector 본 구현
-- Prometheus / production-stack / llm-d / TRT-LLM 어댑터
 - TraceReplayGenerator (Parquet trace replay)
 - tenant/session segmentation
 - 카탈로그 도메인 보정 (운영 데이터 1~2주 이후)
@@ -277,12 +278,17 @@ tests/unit/test_exporters.py        .....      (5 tests)
 
 ## 10. 마일스톤
 
+운영 타겟 우선순위: **vLLM (단독) → llm-d → vLLM production-stack → TensorRT-LLM**.
+
 | 주 | 범위 | 상태 |
 |---|---|---|
-| W1 | request log 어댑터 + 룰 기반 분류 + synthetic + lmtune/aiperf exporter | ✓ 완료 |
-| W2 | Prometheus 어댑터 + BurstDetector 본구현 + lognormal fitting + window 튜닝 | 다음 |
-| W3 | production-stack router 어댑터 + TraceReplayGenerator + golden round-trip | |
-| W4+ | llm-d / TRT-LLM 어댑터 + tenant segmentation + OTel context + 스케줄 자동화 | |
+| W1 | vLLM request log 어댑터 + 룰 기반 분류 + synthetic + lmtune/aiperf exporter | ✓ 완료 |
+| **W2** | **llm-d gateway envoy access log 어댑터 + EPP `/metrics` 어댑터** + vLLM Prometheus 어댑터 | 다음 |
+| W3 | production-stack router 어댑터 + BurstDetector 본구현 + lognormal fitting + window 튜닝 | |
+| W4 | TensorRT-LLM (Triton) 어댑터 + TraceReplayGenerator + golden round-trip | |
+| W4+ | tenant/session segmentation + OTel context propagation + 비지도 자동 promote + 스케줄 자동화 | |
+
+llm-d는 운영 타겟에 명시되어 있고 EPP가 모든 요청이 통과하는 자연스러운 수집 지점이라 vLLM 다음 우선순위로 배치. production-stack/llm-d 둘 다 router 단 패턴이라 W2~W3에서 공통 베이스 클래스로 코드 재사용.
 
 ---
 

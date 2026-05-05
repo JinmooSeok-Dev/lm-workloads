@@ -77,12 +77,17 @@ ingestion → normalize(DuckDB) → analysis(supervised+unsupervised) → synth 
 
 ## 마일스톤
 
+운영 타겟 우선순위: **vLLM (단독) → llm-d → production-stack → TensorRT-LLM**.
+
 | 주 | 범위 |
 |---|---|
-| W1 | vLLM request log adapter + 룰 기반 분류 + synthetic + lmtune exporter (현재 진행) |
-| W2 | Prometheus adapter + BurstDetector + AiperfArgsExporter |
-| W3 | production-stack router adapter + TraceReplayGenerator + golden test |
-| W4+ | KServe/Dynamo/Triton/TRT-LLM, 비지도 클러스터링, 스케줄 자동화 |
+| W1 | vLLM request log adapter + 룰 기반 분류 + synthetic + lmtune/aiperf exporter (✓ 완료) |
+| **W2** | **llm-d gateway access log + EPP `/metrics` 어댑터** + vLLM Prometheus 어댑터 |
+| W3 | production-stack router adapter + BurstDetector 본구현 + lognormal fitting + window 튜닝 |
+| W4 | TensorRT-LLM (Triton) adapter + TraceReplayGenerator + golden round-trip |
+| W4+ | tenant/session segmentation + OTel context + 비지도 자동 promote + 스케줄 자동화 |
+
+llm-d는 EPP가 모든 요청이 통과하는 자연스러운 수집 지점이라 vLLM 다음 우선순위. llm-d/production-stack 둘 다 router 단 패턴이라 W2~W3에서 공통 베이스 클래스로 재사용.
 
 ## 작성 가이드 (이 저장소 한정)
 
