@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..analysis.categorize import Categorizer, HybridCategorizer
@@ -28,6 +28,7 @@ class CycleResult:
     spec_count: int
     specs: list[WorkloadSpec]
     export_paths: list[Path]
+    auto_promoted: list[str] = field(default_factory=list)
 
 
 def run_cycle(
@@ -42,6 +43,9 @@ def run_cycle(
     store: WorkloadStore | None = None,
     categorizer: Categorizer | None = None,
     generator: WorkloadGenerator | None = None,
+    auto_promote: bool = False,
+    auto_promote_min_occurrences: int = 3,
+    auto_promote_min_confidence: float = 0.4,
 ) -> CycleResult:
     """Idempotent 1회 사이클 실행.
 
@@ -97,10 +101,23 @@ def run_cycle(
             export_paths.append(path)
 
     store.close()
+
+    # 6) (옵션) 비지도 자동 promote — 안정 임계 통과한 signature를 curated로 승격
+    promoted: list[str] = []
+    if auto_promote:
+        from ..spec.auto_promote import auto_promote as _auto_promote_fn
+        result = _auto_promote_fn(
+            min_occurrences=auto_promote_min_occurrences,
+            min_confidence=auto_promote_min_confidence,
+            dry_run=False,
+        )
+        promoted = result.promoted
+
     return CycleResult(
         request_count=n_ingested,
         cluster_count=len(clusters),
         spec_count=len(specs),
         specs=specs,
         export_paths=export_paths,
+        auto_promoted=promoted,
     )

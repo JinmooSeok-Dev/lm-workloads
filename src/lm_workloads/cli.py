@@ -36,12 +36,19 @@ def cli() -> None:
 @click.option("--store", "store_path", default="data/db/workloads.duckdb", show_default=True)
 @click.option("--out", "out_dir", default="out", show_default=True)
 @click.option("--format", "formats", multiple=True, default=("native",), show_default=True)
+@click.option("--auto-promote", is_flag=True, default=False,
+              help="cycle 종료 후 안정 임계 통과한 discovered signature를 자동 승격.")
+@click.option("--auto-promote-min-occurrences", type=int, default=3, show_default=True)
+@click.option("--auto-promote-min-confidence", type=float, default=0.4, show_default=True)
 def cmd_run_cycle(
     source: str,
     input_path: str,
     store_path: str,
     out_dir: str,
     formats: tuple[str, ...],
+    auto_promote: bool,
+    auto_promote_min_occurrences: int,
+    auto_promote_min_confidence: float,
 ) -> None:
     """수집 → 분류 → spec 생성 → export. Idempotent."""
     # 파일 경로면 존재 검증 (URL/dataset-id는 어댑터에서 처리)
@@ -62,6 +69,9 @@ def cmd_run_cycle(
         store_path=store_path,
         out_dir=out_dir,
         formats=formats,
+        auto_promote=auto_promote,
+        auto_promote_min_occurrences=auto_promote_min_occurrences,
+        auto_promote_min_confidence=auto_promote_min_confidence,
     )
     click.echo(f"ingested:  {result.request_count} request rows")
     click.echo(f"clusters:  {result.cluster_count}")
@@ -69,6 +79,10 @@ def cmd_run_cycle(
     click.echo(f"exports:   {len(result.export_paths)}")
     for p in result.export_paths:
         click.echo(f"  - {p}")
+    if result.auto_promoted:
+        click.echo(f"auto-promoted: {len(result.auto_promoted)}")
+        for cid in result.auto_promoted:
+            click.echo(f"  + {cid}")
 
 
 # ────────────────────────────────────────────────────────────────────────────
