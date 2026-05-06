@@ -48,6 +48,7 @@ class HybridCategorizer(Categorizer):
         match_threshold: float = 0.7,
         burst_params: BurstParams | None = None,
         snowball_params: SnowballParams | None = None,
+        persist_discovered: bool = True,
     ) -> None:
         self.registry = registry or default_registry()
         self.window = window
@@ -59,6 +60,8 @@ class HybridCategorizer(Categorizer):
         )
         self.burst_params = burst_params or BurstParams()
         self.snowball_params = snowball_params or SnowballParams()
+        # 비지도로 발견된 case를 jsonl에 자동 영속 → auto-promote 신호로 누적 (W6)
+        self.persist_discovered = persist_discovered
 
     def categorize(self, df_requests: pd.DataFrame) -> list[WorkloadCluster]:
         if df_requests.empty:
@@ -152,6 +155,8 @@ class HybridCategorizer(Categorizer):
 
         # 2) 비지도로 발견된 케이스 — discovered case 1개당 1 cluster
         if report.discovery is not None:
+            if self.persist_discovered:
+                _persist_discovered_cases(report.discovery.cases)
             for case in report.discovery.cases:
                 # discovered case가 잔여 윈도우 평균을 대표하므로, run 단위로 cluster 1개
                 rationale = [f"unsupervised cluster (silhouette={case.confidence:.2f})"]
@@ -248,6 +253,20 @@ def _row_to_cluster(
         missing_fields=missing_fields,
         prefix_cache_hit_ratio=prefix_cache_hit_ratio,
     )
+
+
+def _persist_discovered_cases(cases) -> None:
+    """KMeansDiscoverer의 결과 case들을 discovered jsonl에 append-only로 영속.
+
+    실패는 카테고라이즈 흐름을 막지 않도록 swallow (예: 권한 문제, 디스크 풀).
+    """
+    from ..spec.catalog import append_discovered_case
+
+    for case in cases:
+        try:
+            append_discovered_case(case)
+        except (OSError, ValueError):
+            pass
 
 
 def _prefix_hit_ratio(df: pd.DataFrame) -> float | None:
