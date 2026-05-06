@@ -133,6 +133,43 @@ def catalog_promote(case_ids: tuple[str, ...]) -> None:
     click.echo(f"promoted {n} case(s) → curated")
 
 
+@catalog.command("auto-promote")
+@click.option("--min-occurrences", type=int, default=3, show_default=True,
+              help="같은 signature가 N번 이상 나타나야 승격.")
+@click.option("--min-confidence", type=float, default=0.4, show_default=True,
+              help="그룹 평균 silhouette ≥ 임계.")
+@click.option("--dry-run/--apply", default=True, show_default=True,
+              help="기본은 dry-run; --apply 하면 실제로 cases.yaml에 쓴다.")
+def catalog_auto_promote(min_occurrences: int, min_confidence: float, dry_run: bool) -> None:
+    """안정적으로 반복 발견된 discovered case를 자동 승격."""
+    from .spec.auto_promote import auto_promote, list_candidates
+
+    if dry_run:
+        groups = list_candidates(
+            min_occurrences=min_occurrences, min_confidence=min_confidence,
+        )
+        click.echo(f"# dry-run candidates: {len(groups)}")
+        for g in groups:
+            click.echo(
+                f"  {g.signature.key}  occurs={g.occurrences}  "
+                f"mean_conf={g.mean_confidence:.2f}"
+            )
+        if not groups:
+            click.echo("(no signatures meet thresholds — adjust --min-occurrences / --min-confidence)")
+        return
+
+    result = auto_promote(
+        min_occurrences=min_occurrences,
+        min_confidence=min_confidence,
+        dry_run=False,
+    )
+    click.echo(f"promoted: {len(result.promoted)}")
+    for cid in result.promoted:
+        click.echo(f"  + {cid}")
+    if result.skipped:
+        click.echo(f"skipped: {len(result.skipped)}")
+
+
 # ────────────────────────────────────────────────────────────────────────────
 # analyze / list-clusters: store에서 cluster 만들어 사람 친화 요약
 # ────────────────────────────────────────────────────────────────────────────
