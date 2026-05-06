@@ -10,6 +10,7 @@ from __future__ import annotations
 from .azure_llm_trace import AzureLlmTraceAdapter
 from .base import IngestionAdapter
 from .huggingface_dataset import HuggingFaceDatasetAdapter
+from .litellm_proxy import LitellmProxyAdapter
 from .llmd_epp_prometheus import LlmdEppPrometheusAdapter
 from .llmd_gateway import LlmdGatewayLogAdapter
 from .mooncake_trace import MooncakeTraceAdapter
@@ -27,6 +28,7 @@ _BUILTIN: dict[str, type[IngestionAdapter]] = {
     HuggingFaceDatasetAdapter.name: HuggingFaceDatasetAdapter,
     AzureLlmTraceAdapter.name: AzureLlmTraceAdapter,
     MooncakeTraceAdapter.name: MooncakeTraceAdapter,
+    LitellmProxyAdapter.name: LitellmProxyAdapter,
 }
 
 

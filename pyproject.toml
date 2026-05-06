@@ -52,6 +52,7 @@ prodstack-router-prom  = "lm_workloads.ingestion.prodstack_router:ProdStackRoute
 huggingface-dataset    = "lm_workloads.ingestion.huggingface_dataset:HuggingFaceDatasetAdapter"
 azure-llm-trace        = "lm_workloads.ingestion.azure_llm_trace:AzureLlmTraceAdapter"
 mooncake-trace         = "lm_workloads.ingestion.mooncake_trace:MooncakeTraceAdapter"
+litellm-proxy          = "lm_workloads.ingestion.litellm_proxy:LitellmProxyAdapter"
 
 [project.entry-points."lm_workloads.exporters"]
 native       = "lm_workloads.export.native_yaml:NativeYamlExporter"
