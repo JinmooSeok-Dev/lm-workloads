@@ -30,9 +30,14 @@ import json
 from collections.abc import Iterator
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from .base import IngestionAdapter, MetricSample, RawEvent
+
+if TYPE_CHECKING:  # 순환 import 회피 — analysis는 ingestion보다 위 layer
+    import numpy as np
+
+    from ..analysis.embedder import Embedder
 
 
 _TS_KEYS = ("timestamp", "start_time", "ts", "@timestamp")
@@ -96,6 +101,21 @@ def _length_words(value: Any) -> int | None:
                 total += n
         return total or None
     return None
+
+
+def _flatten_text(value: Any) -> str:
+    """본문(str/dict/list) → embed에 넣을 단일 문자열. 폐기 직전에만 호출."""
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list):
+        return " ".join(_flatten_text(v) for v in value)
+    if isinstance(value, dict):
+        if "content" in value:
+            return _flatten_text(value["content"])
+        return " ".join(_flatten_text(v) for v in value.values())
+    return ""
 
 
 def _normalize_status(v: Any) -> str | None:
@@ -167,9 +187,18 @@ class LitellmProxyAdapter(IngestionAdapter):
     """LiteLLM proxy access log NDJSON → RawEvent.
 
     본문은 어댑터 메모리 안에서만 사용. raw에 텍스트 보존 안 함.
+
+    `embedder`를 주입하면 prompt 본문을 stream 도중에 embed해 ``self.embeddings``
+    딕셔너리(req_id → np.ndarray)에 누적한다. 본문은 embed 직후 폐기되며 raw에도
+    저장되지 않는다 — pipeline은 stream 종료 후 ``embeddings``를 ``DuckDBStore.upsert_embeddings``
+    로 영속한다.
     """
 
     name: ClassVar[str] = "litellm-proxy"
+
+    def __init__(self, *, embedder: Embedder | None = None) -> None:
+        self.embedder = embedder
+        self.embeddings: dict[str, np.ndarray] = {}  # req_id → vec
 
     def stream_events(self, source: str | Path | dict[str, Any]) -> Iterator[RawEvent]:
         if isinstance(source, dict):
@@ -211,12 +240,20 @@ class LitellmProxyAdapter(IngestionAdapter):
                 output_tok = _to_int(_pick(usage, _COMPLETION_TOK_KEYS) or _pick(obj, _COMPLETION_TOK_KEYS))
                 cached_tok = _to_int(_pick(usage, _CACHED_TOK_KEYS) or _pick(obj, _CACHED_TOK_KEYS))
 
+                # 본문 한 번만 추출. 길이 측정 + (선택) 임베딩 후 즉시 폐기.
+                prompt_body = _pick(obj, _PROMPT_BODY_KEYS)
+                completion_body = _pick(obj, _COMPLETION_BODY_KEYS)
                 if input_tok is None:
-                    body = _pick(obj, _PROMPT_BODY_KEYS)
-                    input_tok = _length_words(body)
+                    input_tok = _length_words(prompt_body)
                 if output_tok is None:
-                    body = _pick(obj, _COMPLETION_BODY_KEYS)
-                    output_tok = _length_words(body)
+                    output_tok = _length_words(completion_body)
+
+                if self.embedder is not None and prompt_body is not None:
+                    text = _flatten_text(prompt_body)
+                    if text.strip():
+                        vec = self.embedder.embed_one(text)
+                        self.embeddings[str(req_id)] = vec
+                # 본문 변수는 다음 iteration에서 GC 대상 (raw에 저장 안 함)
 
                 duration = _to_float(_pick(obj, _DURATION_KEYS))
                 status = _normalize_status(_pick(obj, _STATUS_KEYS))

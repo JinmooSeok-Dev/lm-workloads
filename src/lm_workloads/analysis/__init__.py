@@ -9,6 +9,7 @@ from .cluster_discovery import (
     recommend_promotion,
     utc_run_id,
 )
+from .embedder import Embedder, HashEmbedder, pack_vec, unpack_vec
 from .features import (
     PER_REQUEST_FEATURES,
     PER_WINDOW_FEATURES,
@@ -21,12 +22,15 @@ from .hybrid import (
     SupervisedClassifier,
     WindowMatch,
 )
+from .semantic_cluster import SemanticClusterDiscoverer, SemanticDiscoveryConfig
 
 __all__ = [
     "CaseDiscoverer",
     "Categorizer",
     "ClusterStats",
     "DiscoveryReport",
+    "Embedder",
+    "HashEmbedder",
     "HybridCategorizer",
     "HybridClassifier",
     "HybridReport",
@@ -34,11 +38,15 @@ __all__ = [
     "PER_REQUEST_FEATURES",
     "PER_WINDOW_FEATURES",
     "PromotionCandidate",
+    "SemanticClusterDiscoverer",
+    "SemanticDiscoveryConfig",
     "SupervisedClassifier",
     "WindowMatch",
     "WorkloadCluster",
+    "pack_vec",
     "per_request_features",
     "per_window_features",
     "recommend_promotion",
+    "unpack_vec",
     "utc_run_id",
 ]

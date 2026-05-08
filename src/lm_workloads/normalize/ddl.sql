@@ -41,3 +41,14 @@ CREATE TABLE IF NOT EXISTS metrics_ts (
 );
 
 CREATE INDEX IF NOT EXISTS metrics_ts_idx ON metrics_ts(ts);
+
+-- W7+ semantic clustering: prompt 본문 임베딩 (벡터만 저장, 텍스트 X)
+CREATE TABLE IF NOT EXISTS prompt_embeddings (
+  source            VARCHAR NOT NULL,
+  req_id            VARCHAR NOT NULL,
+  model_id          VARCHAR NOT NULL,
+  dim               INTEGER NOT NULL,
+  vec               BLOB    NOT NULL,
+  PRIMARY KEY (source, req_id, model_id)
+);
+CREATE INDEX IF NOT EXISTS prompt_embeddings_src_idx ON prompt_embeddings(source);

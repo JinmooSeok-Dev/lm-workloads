@@ -75,11 +75,13 @@ ingestion → normalize(DuckDB) → analysis(supervised+unsupervised) → synth 
 | W5 | tenant/session/OTel context segmentation + golden round-trip + prefix_cache_hit_ratio + analyze CLI (✓ 완료) |
 | W6 | discovered → curated 자동 promote (signature 그룹화) (✓ 완료); TRT-LLM adapter / OTLP receiver는 후순위 |
 | W7 | dogfooding 트랙: LiteLLM proxy access log adapter (✓ 완료) — 본문 stripping + tenant/session 흡수 |
-| W7+ | 의미기반 클러스터링 (LocalEmbedder + HDBSCAN) + 스케줄 자동화 |
+| W7+ | 의미기반 클러스터링 — HashEmbedder + prompt_embeddings 테이블 + SemanticClusterDiscoverer (KMeans on embeddings) (✓ MVP 완료); 옵션 sentence-transformers / HDBSCAN + 스케줄 자동화 |
 
 W6-1 자동 promote는 (stage, multi_turn, log10-bucketed input/output p90) signature로 같은 워크로드를 인식. occurrences ≥ N · mean(silhouette) ≥ τ 두 임계를 모두 만족해야 승격. 기본은 dry-run, `workloads catalog auto-promote --apply` 로만 실제 변경.
 
 W7 LiteLLM proxy adapter는 사내 dogfooding 트래픽 한정으로 prompt 본문은 어댑터 메모리 안에서만 사용 후 폐기 (raw에 텍스트 보존 X). 외부 고객 데이터 입력은 proxy 라우팅 단의 책임으로 둔다.
+
+W7+ semantic 트랙은 동일 보안 정책 위에서 한 단계 더: `LitellmProxyAdapter(embedder=HashEmbedder())` 로 주입하면 prompt 본문을 폐기 *직전*에 한 번만 embed해 `prompt_embeddings` 테이블 (BLOB float32) 에만 영속한다. 텍스트는 어디에도 저장되지 않는다. `SemanticClusterDiscoverer`가 store에서 (req_id → vec) + token meta를 join해 KMeans + silhouette 자동 K로 클러스터링하고 discovered 케이스를 jsonl에 append. 기본 embedder는 sklearn HashingVectorizer 기반(외부 모델 의존성 0). 더 좋은 의미 분리가 필요하면 `Embedder` ABC를 구현해 swap (sentence-transformers/bge-m3 등은 옵션 extras로 추가 예정).
 
 W5의 tenant/session/OTel 컬럼은 RawEvent → RequestRow → DuckDB까지 옵션 필드로 흐른다. DDL은 `ALTER TABLE IF NOT EXISTS`로 기존 store 자동 마이그레이션. HybridCategorizer는 default group_by에 tenant/route를 포함하지만 컬럼이 모두 NaN이면 자동 제외하므로 back-compat.
 
